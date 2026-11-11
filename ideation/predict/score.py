@@ -20,22 +20,19 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-from scipy.stats import norm
 from sklearn.ensemble import IsolationForest
 
 from ideation.bakeoff.data import FUND_FILE, TECH_FILE, UNIVERSE_FILE, Panel, TrialMatrix, build_matrix
 from ideation.bakeoff.models import build_model as build_1y_model
 from ideation.features.registry import Registry
 from ideation.models.phase1 import FixedWeights
+from ideation.rank.neutral import BV, BVLS, neutral_ranks  # noqa: F401  (moved to rank/ for the backtest path)
 from ideation.rank.percentile import ideation_score, percentile
 from ideation.rank.transform import value_columns
 from ideation.tactical.data import Design, build_design
-from ideation.tactical.diagnostics import residualize
 from ideation.tactical.engine import build_model as build_3m_model
 from ideation.trials.registry import TrialSpec
 
-BV = ["beta_252", "rvol_63", "idio_vol"]
-BVLS = [*BV, "ln_mcap", "ln_adv"]
 OOD_QUANTILE = 0.99
 OOD_TREES = 300
 N_TRAIN_1Y = 3
@@ -110,25 +107,6 @@ def top_drivers(contrib: pd.DataFrame, reg: Registry, k_pos: int = 3, k_neg: int
             "by_category": {c: round(float(v), 4) for c, v in fam.iloc[i].items()},
         })  # fmt: skip
     return rows
-
-
-# ── beta / vol neutral rank ─────────────────────────────────────────────────────────────────────────────────────
-def neutral_ranks(p: pd.Series, controls: pd.DataFrame) -> pd.DataFrame:
-    """Percentile of the score after removing its cross-sectional dependence on risk controls (MS2 diagnostics).
-
-    ``z = Φ⁻¹(p)`` is regressed on [beta_252, rvol_63, idio_vol] (BV) and additionally [ln mcap, ln ADV63] (BVLS) with
-    an intercept; the percentile of each residual is the neutral rank. Missing controls take the cross-sectional
-    median (``diagnostics._xs_residual``). The calibrated alpha is NEVER fitted on these ranks (they carry no OOS
-    calibration); they exist so that downstream BL can build views on the neutral alpha."""
-    df = controls.copy()
-    df["anchor"] = 0
-    df["ln_mcap"] = np.log(df["mcap_pit_cr"].where(df["mcap_pit_cr"] > 0))
-    df["ln_adv"] = np.log(df["adv63_lakh"].where(df["adv63_lakh"] > 0))
-    df["z"] = norm.ppf(p.clip(1e-6, 1 - 1e-6).to_numpy())
-    out = pd.DataFrame(index=df.index)
-    out["neutral_p_bv"] = percentile(residualize(df, "z", BV, wins=False))
-    out["neutral_p_bvls"] = percentile(residualize(df, "z", BVLS, wins=False))
-    return out
 
 
 # ── OOD guard (01 §4.4) ─────────────────────────────────────────────────────────────────────────────────────────

@@ -159,7 +159,6 @@ def test_beneish_rises_when_profit_is_not_cash() -> None:
 def test_discount_rates_equal_the_portfolio_settings() -> None:
     cfg = yaml.safe_load((REPO_ROOT / "config" / "profiles.yaml").read_text())
     assert (100 * cfg["bl"]["rf"], 100 * cfg["bl"]["erp"]) == pytest.approx((V.RF, V.ERP))
-    assert cfg["profiles"][cfg["default_profile"]]["stop_loss"] == H.STOP
     from ideation.ideas.select import IdeasConfig
 
     d = IdeasConfig()

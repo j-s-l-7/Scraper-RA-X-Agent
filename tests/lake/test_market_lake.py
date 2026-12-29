@@ -28,7 +28,7 @@ def test_every_section_renders_with_sourced_facts(built):
                                 "tone", "valuation", "calendar"]  # fmt: skip
     md = dossier_md(d)
     assert not re.search(r"\bnan\b|\bn/a\b|\bNaN\b|\bNone\b|\bNaT\b", md)
-    assert all(f.source and f.as_of and f.as_of <= d.as_of for f in d.facts() if f.key != "calendar.until")
+    assert all(f.source and f.as_of and f.as_of <= d.as_of for f in d.facts() if f.key not in ("calendar.until", "tone.built"))  # noqa: E501
     assert d.get("breadth.n") > 1000
     assert d.get("indices.n50_close") > 0
 

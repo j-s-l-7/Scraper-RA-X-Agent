@@ -14,10 +14,9 @@ import pandas as pd
 from ideation.agents import technical as T
 from ideation.agents.context import Company, fy, quarter
 from ideation.agents.facts import Check, Dossier, Section, Table
+from ideation.agents.stops import distance
 
 POINTS = 5
-STOP = 0.25
-"""The balanced profile's stop loss (config/profiles.yaml)."""
 MARGIN_DROP = 3.0
 """Percentage points of operating margin: the results trigger used by the idea lists."""
 AUDIT = ("filings.auditor_modified", "filings.going_concern", "filings.auditor_resigned")
@@ -104,8 +103,10 @@ def thesis(c: Company, d: Dossier, skip: tuple[str, ...] = ()) -> Section:
 def _triggers(c: Company, s: Section) -> None:
     a, px, close = c.ctx.as_of, c.px("px").dropna(), c.number("close")
     if close is not None:
-        s.add("stop", "Price stop", close * (1 - STOP), "inr", a, "a quarter below the last close")
-        s.say("Leave if it closes below {thesis.stop}, a quarter under the last close.")
+        away = distance(px)
+        s.add("stop_pct", "Stop distance", 100 * away, "%", a, "one and a half usual monthly moves, 10% to 20%")
+        s.add("stop", "Price stop", close * (1 - away), "inr", a, "last close less the stop distance")
+        s.say("Leave if it closes below {thesis.stop}, {thesis.stop_pct} under the last close.")
     if len(px) >= 200 and close is not None:
         level = float(T.sma(px, 200).iloc[-1])
         s.add("trend", "200-day average", level, "inr", a, "closing prices")

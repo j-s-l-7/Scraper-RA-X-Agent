@@ -17,6 +17,7 @@ KEEP_RANK = 0.70
 between entering and leaving."""
 AVOID_KEEP = 0.30
 PROMOTER_SOLD_PP = -2.0
+COOL_OFF = 30
 ACTIONS = ("NEW", "HOLD", "WATCH", "EXIT", "AVOID")
 WORDS = {"1Y": "one year", "3M": "three months"}
 
@@ -65,6 +66,13 @@ class View:
     close: float | None = None
     stop: float | None = None
     """the stop of the open call, on today's share basis"""
+    stop_pct: float | None = None
+    """how far the stop is under the cost; empty for the fixed stop of an older call"""
+    stop_why: str = ""
+    downtrend: bool = False
+    """below both its 50-day and its 200-day average"""
+    sold: str = ""
+    """the day (ISO) a buy call on the name was last closed, when that was within ``COOL_OFF`` days"""
     sma50: float | None = None
     promoter_qoq: float | None = None
     promoter_known: str = ""
@@ -98,7 +106,11 @@ def exits(o: Open, v: View) -> list[str]:
             out.append(f"It no longer ranks in the bottom 30% over {WORDS[o.horizon]}.")
         return out
     if v.stop and v.close and v.close < v.stop:
-        out.append(f"It closed below the stop it was issued with (Rs {v.stop:,.1f}; last close Rs {v.close:,.1f}).")
+        under = f"{100 * v.stop_pct:.0f}% under cost, set by {v.stop_why}" if v.stop_pct else "the level it was issued with"
+        out.append(f"It closed below its stop (Rs {v.stop:,.1f}, {under}; last close Rs {v.close:,.1f}).")
+    if v.verdict == "cautious" and v.downtrend and o.levels.get("verdict") not in (None, "cautious"):
+        why = f" ({'; '.join(v.against[:2])})" if v.against else ""
+        out.append(f"The case has broken: the evidence turned cautious{why} and the price is in a downtrend.")
     if not v.still_liquid:
         out.append("It no longer trades enough: under half the liquidity floor.")
     if p is None and v.still_liquid and not v.event:
@@ -119,6 +131,8 @@ def holds_back(i: Idea, v: View, avoided: set[tuple[int, str]]) -> list[str]:
     out = []
     if v.event:
         out.append(f"The model read its price history wrongly: {v.event}.")
+    if v.sold:
+        out.append(f"A buy call on it was closed on {v.sold}; it waits {COOL_OFF} days before it can come back.")
     if not v.tradable:
         out.append("It is below the liquidity floor.")
     other = "3M" if i.horizon == "1Y" else "1Y"

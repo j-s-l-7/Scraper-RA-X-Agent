@@ -28,6 +28,7 @@ T = {
     "broad_breadth": 60.0,  # the regime's own "Broad" line
     "washed_out": 20.0,  # four stocks in five in a downtrend is rare; bounces are sharp but trends are broken
     "stretched": 80.0,  # four stocks in five in an uptrend leaves few new buyers
+    "size_gap": 20.0,  # points of share above the 200-day average between the largest and smallest companies
     "divergence": 3.0,  # points over 3 months between the median stock and the Nifty 500 that changes stock picking
     "calm_vix_pct": 33.0,  # bottom third of three years, as in the regime labels
     "stress_vix_pct": 67.0,  # top third of three years
@@ -322,6 +323,19 @@ def breadth_section(panel: Panel, b: Breadth, as_of: date) -> Section:
         s.add(key, label, stats["all"][key], unit, as_of, src, reason="too few companies with enough history")
     for key, label, *_ in BUCKETS:
         s.add(f"above_200_{key}", f"Share above the 200-day average, {label}", stats[key]["above_200"], "%", as_of, src)
+        s.add(
+            f"rel_3m_{key}", f"Median stock against the Nifty 500, 3m, {label}", stats[key]["rel_3m"], "pp+", as_of, src
+        )
+        for side in ("highs_20", "lows_20"):
+            s.add(
+                f"{side}_{key}",
+                f"52-week {side.split('_')[0]}, 20 sessions, {label}",
+                stats[key][side],
+                "n",
+                as_of,
+                src,
+            )
+    s.add("above_50_large", "Share above the 50-day average, Largest 100", stats["large"]["above_50"], "%", as_of, src)
     names = [("all", "All")] + [(k, lab) for k, lab, *_ in BUCKETS]
     cols = [
         "Size by market value",
@@ -384,15 +398,28 @@ MEANING = (
     "bottom third, Normal otherwise.",
     "Breadth: Broad when a clear majority of stocks is above the 200-day average, Narrow when well under half is, "
     "Neutral otherwise.",
+    "Narrow rally: yes when the trend is up and the index is well ahead of the median stock over six months.",
+    "Macro tags flag a fast-weakening rupee, a sharp rise in crude or high consumer inflation. Inflation is not "
+    "checked for today because the series is stale.",
 )
 
 
-def current_vector(panel: Panel, data: D.MarketData, above_200: float, as_of: date) -> dict[str, float]:
+def tag(value: str | None) -> str | None:
+    """The stored booleans are the strings 'true' and 'false'."""
+    return None if value is None else "yes" if value == "true" else "no"
+
+
+def current_vector(panel: Panel, data: D.MarketData, above_200: float, rel_6m: float, as_of: date) -> dict[str, float]:
     """The inputs of the regime labels from today's data (same rules as ``ideation.regime.regime``)."""
     nan = float("nan")
     out = dict.fromkeys(("n500_ma200_gap", "n500_ma200_slope_63d", "vix", "vix_pct_3y", "pct_above_200dma"), nan)
     out |= {"div_6m": nan, "usdinr_3m": nan, "wti_3m": nan, "cpi_yoy": nan}
     out["pct_above_200dma"] = above_200
+    out["div_6m"] = -rel_6m  # index return minus the median stock's
+    for key, code in (("usdinr_3m", D.USDINR), ("wti_3m", D.CRUDE)):
+        x = data.series[data.series["code"] == code]
+        if len(x) and (as_of - x["date"].iloc[-1]).days <= MAX_AGE_DAYS["rate"]:
+            out[key] = pct(*change_since(x, 91)) / 100
     lv = data.series[data.series["code"] == "^CRSLDX"]["value"].to_numpy(dtype=float)
     if len(lv) > 263:
         sma = pd.Series(lv).rolling(200, min_periods=150).mean().to_numpy()
@@ -405,22 +432,25 @@ def current_vector(panel: Panel, data: D.MarketData, above_200: float, as_of: da
     return out
 
 
-def liquid_breadth(panel: Panel, b: Breadth, table: pd.DataFrame) -> float:
-    """Share above the 200-day average among companies above the model's trading floor, so that today's breadth label
-    is comparable with the stored one."""
+def liquid_breadth(panel: Panel, b: Breadth, table: pd.DataFrame) -> tuple[float, float]:
+    """Share above the 200-day average and median 6-month return against the index among companies above the model's
+    trading floor, so that today's labels are comparable with the stored ones."""
     liquid = table["adv20"].reindex(panel.ids).to_numpy(dtype=float) >= ADV_FLOOR_CR
-    return share(b.measures["above_200"][liquid])
+    return share(b.measures["above_200"][liquid]), median(b.measures["rel_6m"][liquid])
 
 
-def regime_section(panel: Panel, data: D.MarketData, above: float, as_of: date) -> Section:
+def regime_section(panel: Panel, data: D.MarketData, liquid: tuple[float, float], as_of: date) -> Section:
     s = Section("regime", "Market regime")
     src = "ideation.regime_snapshot"
-    now = current_vector(panel, data, above, as_of)
+    above, rel_6m = liquid
+    now = current_vector(panel, data, above, rel_6m, as_of)
     labels = regime_labels(now)
     live = "computed here from index and price data"
     for name, label in (("trend", "Trend"), ("vol", "Volatility"), ("breadth", "Breadth")):
         v = labels[name]
         s.add(f"now_{name}", f"{label} now", None if v == "n/a" else v, "text", as_of, live)
+    s.add("now_narrow_rally", "Narrow rally now", tag(labels["narrow_rally"]), "text", as_of, live)
+    s.add("now_macro", "Macro tags now", labels["macro"] or "none", "text", as_of, live)
     s.add("now_above_200", "Share of liquid stocks above the 200-day average", above, "%", as_of, live)
     s.add("floor", "Daily traded value floor for liquid stocks", ADV_FLOOR_CR, "cr", as_of, "model settings")
     s.add("now_gap", "Nifty 500 from its 200-day average", now["n500_ma200_gap"] * 100, "%+", as_of, live)
@@ -430,6 +460,7 @@ def regime_section(panel: Panel, data: D.MarketData, above: float, as_of: date) 
         "Now: trend {regime.now_trend}, volatility {regime.now_vol}, breadth {regime.now_breadth}. These are "
         "computed from current data with the model's rules."
     )
+    s.say("Narrow rally: {regime.now_narrow_rally}. Macro tags: {regime.now_macro}.")
     s.say(
         "Breadth here is the {regime.now_above_200} of stocks above the 200-day average among those trading at "
         "least {regime.floor} a day."
@@ -451,6 +482,8 @@ def regime_section(panel: Panel, data: D.MarketData, above: float, as_of: date) 
     for name, label in (("trend", "Trend"), ("vol", "Volatility"), ("breadth", "Breadth")):
         v = lab.get(name)
         s.add(name, f"Stored {label.lower()}", None if v in (None, "n/a") else v, "text", day, src, note)
+    s.add("narrow_rally", "Stored narrow rally", tag(lab.get("narrow_rally")), "text", day, src, note)
+    s.add("macro", "Stored macro tags", lab.get("macro") or "none", "text", day, src, note)
     num = {k: float("nan") if v is None else float(v) for k, v in metrics.items()}
     for key, label, field_, scale, unit in (
         ("gap", "Nifty 500 from its 200-day average", "n500_ma200_gap", 100, "%+"),
@@ -462,7 +495,7 @@ def regime_section(panel: Panel, data: D.MarketData, above: float, as_of: date) 
         s.add(key, label, num.get(field_, float("nan")) * scale, unit, day, src, note)
     s.say(
         "The model's last stored regime, dated {regime.date}, was: trend {regime.trend}, volatility {regime.vol}, "
-        "breadth {regime.breadth}."
+        "breadth {regime.breadth}, narrow rally {regime.narrow_rally}, macro tags {regime.macro}."
     )
     s.say(
         "Behind it: Nifty 500 {regime.gap} from its 200-day average (average moved {regime.slope}), India VIX "
@@ -481,7 +514,7 @@ def regime_section(panel: Panel, data: D.MarketData, above: float, as_of: date) 
     prev = earlier.iloc[0]
     changed = [
         f"{k} from {prev['labels'].get(k)} to {lab.get(k)}"
-        for k in ("trend", "vol", "breadth")
+        for k in ("trend", "vol", "breadth", "narrow_rally", "macro")
         if prev["labels"].get(k) != lab.get(k)
     ]
     s.add("previous_date", "Previous stored date", prev["as_of"], "date", prev["as_of"], src)
@@ -572,7 +605,10 @@ def flows_section(panel: Panel, data: D.MarketData, as_of: date) -> Section:
                 f"other routes ({{flows.s{n}_days}} of {{flows.s{n}_of}} sessions reported)."
             )
         if min(s.get("s5_days"), s.get("s20_days") / 4) < 5:
-            s.lines.append("The daily file has missing days, so these sums cover only the reported ones.")
+            s.lines.append(
+                "The daily file has missing days, so these sums cover only the reported ones and can differ widely "
+                "from the full flow. The fortnightly figures are the fuller measure."
+            )
     fort = fortnight_totals(sector)
     fsrc = "macro.fpi_sector_fortnightly"
     if fort.empty:
@@ -775,6 +811,7 @@ def quarter_metrics(q: pd.DataFrame, ids: pd.Index, lender: pd.Series, ym: int) 
     bank = lender.reindex(ids).fillna(False).to_numpy(dtype=bool)
     out["margin_bp"] = np.where(bank, np.nan, (m1 - m0) * 100)
     out["margin_up"] = flag(out["margin_bp"].to_numpy() > 0, out["margin_bp"].to_numpy())
+    out["reported"] = new["np"].notna().to_numpy()
     return out
 
 
@@ -790,7 +827,7 @@ def latest_quarter(table: pd.DataFrame) -> date | None:
 
 def results_stats(m: pd.DataFrame) -> dict[str, float]:
     return {
-        "n": float(len(m)),
+        "n": float(m["reported"].sum()),
         "rev_up": share(m["rev_up"]),
         "np_up": share(m["np_up"]),
         "rev_g": median(m["rev_g"]),
@@ -1000,7 +1037,8 @@ def results_section(base: Any, q: pd.DataFrame, as_of: date) -> Section:
             ["text", "date", "n", "%", "%", "%+", "%+", "%"],
             end,
             src,
-            "Year-on-year changes; growth from a loss is left out of medians; margins exclude lenders",
+            "Year-on-year changes; growth from a loss is left out of medians; margins exclude lenders; "
+            "each share is over the companies with the figures for both years",
         )
     )
     groups = []
@@ -1008,7 +1046,7 @@ def results_section(base: Any, q: pd.DataFrame, as_of: date) -> Section:
         x = cur.reindex(members)
         g = median(x["np_g"])
         if np.isfinite(g):
-            groups.append((g, group, int(x["np_g"].notna().sum()), share(x["np_up"])))
+            groups.append((g, group, int(x["np_g"].notna().sum()), int(x["np_up"].notna().sum()), share(x["np_up"])))
     groups.sort(reverse=True)
     k = min(3, len(groups) // 2)
     if k:
@@ -1017,9 +1055,16 @@ def results_section(base: Any, q: pd.DataFrame, as_of: date) -> Section:
             Table(
                 "results_groups",
                 "Industry groups by median profit growth",
-                ["", "Industry group", "Median profit growth", "Companies", "Profit up"],
-                [[a, g, v, n, u] for a, v, g, n, u in picked],
-                ["text", "text", "%+", "n", "%"],
+                [
+                    "",
+                    "Industry group",
+                    "Median profit growth",
+                    "Companies with a growth figure",
+                    "Companies compared",
+                    "Profit up",
+                ],
+                [[a, g, v, n, c, u] for a, v, g, n, c, u in picked],
+                ["text", "text", "%+", "n", "n", "%"],
                 end,
                 src,
             )
@@ -1078,6 +1123,16 @@ def tone_section(base: Any, data: D.MarketData, as_of: date) -> Section:
     s.add("median", "Median net tone", median(calls["tone_net"]), "ratio+", newest, src, note)
     s.add("change", "Median change in net tone", median(calls["d_tone"]), "ratio+", newest, src, note)
     s.add("guide_change", "Median change in guidance tone", median(calls["d_guide"]), "ratio+", newest, src, note)
+    end = latest_quarter(base.table)
+    if data.tone_built and end:
+        s.add("built", "Date the transcript file was built", data.tone_built, "date", data.tone_built, src)
+        reported = int((quarter_ends(base.table) == end).sum())
+        s.add("reported", "Companies that reported the latest quarter", reported, "n", as_of, "lake statements")
+        if (as_of - data.tone_built).days > MAX_AGE_DAYS["rate"]:
+            s.say(
+                "The transcript file was built on {tone.built} and holds no later calls: these figures cover "
+                "{tone.calls} companies, against {tone.reported} that reported the latest quarter."
+            )
     group = calls["company_id"].map(base.table["industry_group"])
     rows = []
     for name, x in calls.groupby(group):
@@ -1307,7 +1362,7 @@ def rule_trend(d: Dossier) -> str | None:
     if v and v[0] == "Down":
         return (
             "The index trend is down (Nifty 500 {regime.now_gap} from a falling 200-day average): add in stages "
-            "and expect rallies to fail."
+            "rather than all at once."
         )
     if v and v[0] == "Up":
         return (
@@ -1321,10 +1376,26 @@ def rule_breadth(d: Dossier) -> str | None:
     v = fresh(d, "breadth.above_200")
     if not v:
         return None
+    sizes = fresh(d, "breadth.above_200_large", "breadth.above_200_rest")
+    if sizes:
+        large, rest = sizes
+        if large - rest >= T["size_gap"] and rest < T["weak_breadth"]:
+            return (
+                "Breadth splits by size: {breadth.above_200_large} of the largest hundred companies are above their "
+                "200-day average against {breadth.above_200_rest} of those ranked below the first five hundred "
+                "({breadth.above_200} of all). The weakness is mainly in smaller companies, where each new purchase "
+                "needs its own uptrend or a clear reason."
+            )
+        if rest - large >= T["size_gap"] and large < T["weak_breadth"]:
+            return (
+                "Breadth splits by size: only {breadth.above_200_large} of the largest hundred companies are above "
+                "their 200-day average against {breadth.above_200_rest} of those ranked below the first five "
+                "hundred. The weakness is mainly in large companies."
+            )
     if v[0] <= T["washed_out"]:
         return (
-            "Only {breadth.above_200} of stocks are above their 200-day average, a washed-out market: bounces can "
-            "be sharp, but buy only businesses you would hold through further falls."
+            "Only {breadth.above_200} of stocks are above their 200-day average, a washed-out market: buy only "
+            "businesses you would hold through further falls."
         )
     if v[0] < T["weak_breadth"]:
         return (
@@ -1343,12 +1414,21 @@ def rule_breadth(d: Dossier) -> str | None:
 
 def rule_divergence(d: Dossier) -> str | None:
     v = fresh(d, "breadth.rel_3m")
-    if v and v[0] <= -T["divergence"]:
+    if not v:
+        return None
+    large = fresh(d, "breadth.rel_3m_large")
+    if v[0] <= -T["divergence"]:
+        if large and large[0] > -T["divergence"]:
+            return (
+                "Breadth is narrower than the index among smaller companies: over 3 months the median stock's "
+                "return trailed the Nifty 500's (gap {breadth.rel_3m} for all, {breadth.rel_3m_large} for the "
+                "largest hundred), so the index level says little about smaller holdings."
+            )
         return (
             "Breadth is narrower than the index: over 3 months the median stock's return trailed the Nifty "
             "500's (gap {breadth.rel_3m}), so the index level overstates how most holdings are doing."
         )
-    if v and v[0] >= T["divergence"]:
+    if v[0] >= T["divergence"]:
         return (
             "Over 3 months the median stock's return beat the Nifty 500's (gap {breadth.rel_3m}): gains reach "
             "beyond the largest names, which favours stock picking."
@@ -1367,9 +1447,10 @@ def rule_volatility(d: Dossier) -> str | None:
             "and wider room for price swings."
         )
     if position < T["calm_vix_pct"] and above < T["soft_breadth_50"]:
+        large = " ({breadth.above_50_large} of the largest hundred)" if fresh(d, "breadth.above_50_large") else ""
         return (
-            "Volatility is calm (India VIX {rates.vix}) while only {breadth.above_50} of stocks hold their 50-day "
-            "average: the calm is not a sign of strength underneath."
+            "Volatility is calm (India VIX {rates.vix}) while only {breadth.above_50} of all stocks hold their "
+            "50-day average" + large + ": the calm does not reflect the wider market."
         )
     return None
 
@@ -1383,11 +1464,11 @@ def rule_flows(d: Dossier) -> str | None:
     week = fresh(d, "flows.s5_exchange")
     turn = "; the last 5 sessions ran the other way ({flows.s5_exchange})" if week and week[0] * recent < 0 else ""
     if recent > 0 > quarter:
-        tail = " against {flows.m3} over three months: flows are turning up, a support for large companies"
+        tail = " against {flows.m3} over three months: flows have turned up, a support for large companies"
     elif recent < 0 < quarter:
-        tail = " against {flows.m3} over three months: flows are turning down, a headwind for large companies"
+        tail = " against {flows.m3} over three months: flows have turned down, a headwind for large companies"
     elif recent < 0:
-        tail = ": sustained foreign selling, so do not expect large-company weakness to reverse quickly"
+        tail = ": sustained foreign selling has been a headwind for large companies"
     else:
         tail = ": foreign buying has been supporting large companies"
     return head + tail + turn + "."
@@ -1395,12 +1476,16 @@ def rule_flows(d: Dossier) -> str | None:
 
 def rule_highs_lows(d: Dossier) -> str | None:
     v = fresh(d, "breadth.highs_20", "breadth.lows_20")
-    if v and v[1] >= MIN_COUNT and v[1] > T["lows_over_highs"] * v[0]:
-        return (
-            "New 52-week lows ({breadth.lows_20}) outnumber new highs ({breadth.highs_20}) over 20 sessions: "
-            "selling is still spreading, so wait for a base before buying fallers."
+    if not v or v[1] < MIN_COUNT or v[1] <= T["lows_over_highs"] * v[0]:
+        return None
+    head = "New 52-week lows ({breadth.lows_20}) outnumber new highs ({breadth.highs_20}) over 20 sessions"
+    large = fresh(d, "breadth.highs_20_large", "breadth.lows_20_large")
+    if large and large[1] <= large[0]:
+        return head + (
+            ", but not among the largest hundred companies ({breadth.highs_20_large} highs, "
+            "{breadth.lows_20_large} lows): wait for a base before buying smaller companies at their lows."
         )
-    return None
+    return head + ": wait for a base before buying companies at their lows."
 
 
 def rule_sectors(d: Dossier) -> str | None:

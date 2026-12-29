@@ -340,6 +340,8 @@ def with_facts(values: dict, note: str = "") -> Dossier:
 
 
 FLOW = {"flows.s20_days": 20, "flows.s20_exchange": 6000.0, "flows.m3": 100.0}
+SPLIT = {"breadth.above_200": 32.0, "breadth.above_200_large": 63.0, "breadth.above_200_rest": 27.0}
+LOWS = {"breadth.highs_20": 100, "breadth.lows_20": 200, "breadth.highs_20_large": 27, "breadth.lows_20_large": 3}
 CASES = [
     (B.rule_trend, {"regime.now_trend": "Down", "regime.now_gap": -3.0}, "trend is down"),
     (B.rule_trend, {"regime.now_trend": "Up", "regime.now_gap": 3.0}, "trend is up"),
@@ -349,18 +351,25 @@ CASES = [
     (B.rule_breadth, {"breadth.above_200": 85.0}, "stretched"),
     (B.rule_breadth, {"breadth.above_200": 70.0}, "broad"),
     (B.rule_breadth, {"breadth.above_200": 50.0}, None),
+    (B.rule_breadth, SPLIT, "mainly in smaller companies"),
+    (B.rule_breadth, SPLIT | {"breadth.above_200_large": 27.0, "breadth.above_200_rest": 63.0}, "large companies"),
+    (B.rule_breadth, SPLIT | {"breadth.above_200_large": 40.0}, "most are in downtrends"),
     (B.rule_divergence, {"breadth.rel_3m": -5.0}, "narrower"),
+    (B.rule_divergence, {"breadth.rel_3m": -5.0, "breadth.rel_3m_large": -1.0}, "among smaller companies"),
+    (B.rule_divergence, {"breadth.rel_3m": -5.0, "breadth.rel_3m_large": -4.0}, "most holdings"),
     (B.rule_divergence, {"breadth.rel_3m": 5.0}, "beat"),
     (B.rule_divergence, {"breadth.rel_3m": 1.0}, None),
     (B.rule_highs_lows, {"breadth.highs_20": 100, "breadth.lows_20": 151}, "outnumber"),
     (B.rule_highs_lows, {"breadth.highs_20": 100, "breadth.lows_20": 150}, None),
+    (B.rule_highs_lows, LOWS, "not among the largest"),
+    (B.rule_highs_lows, LOWS | {"breadth.lows_20_large": 40}, "buying companies at their lows"),
     (B.rule_volatility, {"rates.vix": 30.0, "rates.vix_pct": 50.0, "breadth.above_50": 60.0}, "high"),
     (B.rule_volatility, {"rates.vix": 11.0, "rates.vix_pct": 20.0, "breadth.above_50": 30.0}, "calm"),
     (B.rule_volatility, {"rates.vix": 11.0, "rates.vix_pct": 20.0, "breadth.above_50": 60.0}, None),
     (B.rule_flows, FLOW, "foreign buying has been supporting"),
     (B.rule_flows, FLOW | {"flows.s5_exchange": -100.0}, "ran the other way"),
-    (B.rule_flows, FLOW | {"flows.m3": -100.0}, "turning up"),
-    (B.rule_flows, FLOW | {"flows.s20_exchange": -6000.0}, "turning down"),
+    (B.rule_flows, FLOW | {"flows.m3": -100.0}, "turned up"),
+    (B.rule_flows, FLOW | {"flows.s20_exchange": -6000.0}, "turned down"),
     (B.rule_flows, FLOW | {"flows.s20_exchange": -6000.0, "flows.m3": -1.0}, "sustained foreign selling"),
     (B.rule_flows, FLOW | {"flows.s20_exchange": 4000.0}, None),
     (B.rule_sectors, {"sectors.crowded": "A", "sectors.washed": "B"}, "crowding"),
@@ -397,6 +406,26 @@ def test_every_rule_is_exercised():
 
 def test_summary_says_so_when_nothing_triggers():
     assert B.summary_section(with_facts({"breadth.above_200": 50.0})).lines == [B.QUIET]
+
+
+def test_filing_date_after_the_file_was_written_is_not_believed():
+    rows = [(1, date(2026, 10, 1), date(2026, 12, 11)), (2, date(2026, 10, 1), date(2026, 10, 30))]
+    frame = pd.DataFrame(
+        [(c, "concall_transcript", d, f, f + timedelta(days=1), True, 0.5, 0.0) for c, d, f in rows],
+        columns=list(D.TONE_COLUMNS),
+    )
+    got = D.drop_impossible_dates(frame, date(2026, 11, 6))
+    assert pd.isna(got["filed_date"].iloc[0]) and got["available_from"].iloc[0] == date(2026, 11, 1)
+    assert got["filed_date"].iloc[1] == date(2026, 10, 30)
+
+
+def test_current_narrow_rally_and_macro_tags():
+    data = D.MarketData(series=invented_data().series)
+    p = panel(np.full((300, 8), 1.0))
+    s = B.regime_section(p, data, (50.0, -15.0), AS_OF)
+    assert s.get("now_narrow_rally") == "yes"  # the invented index rises and is 15 points ahead of the median stock
+    assert B.regime_section(p, data, (50.0, -5.0), AS_OF).get("now_narrow_rally") == "no"
+    assert s.get("now_macro") == "none"
 
 
 def test_quarter_ends_from_disk_timestamps_compare_as_dates():

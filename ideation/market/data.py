@@ -66,14 +66,31 @@ class MarketData:
     earnings: pd.DataFrame = field(default_factory=lambda: _empty("company_id", "event_date"))
     dividends: pd.DataFrame = field(default_factory=lambda: _empty("company_id", "ex_date", "value"))
     tone: pd.DataFrame = field(default_factory=lambda: _empty(*TONE_COLUMNS))
+    tone_built: date | None = None
+    """When the transcript feature file was written."""
 
 
-def read_tone(path: Path) -> pd.DataFrame:
-    """Transcript rows of the lexicon feature file; an empty frame when the file is not there."""
+def read_tone(path: Path) -> tuple[pd.DataFrame, date | None]:
+    """Transcript rows of the lexicon feature file and the day it was written; empty when the file is not there."""
     if not path.is_file():
-        return _empty(*TONE_COLUMNS)
+        return _empty(*TONE_COLUMNS), None
     t = pd.read_parquet(path, columns=list(TONE_COLUMNS))
-    return t[t["doc_type"] == "concall_transcript"].reset_index(drop=True)
+    built = date.fromtimestamp(path.stat().st_mtime)
+    return drop_impossible_dates(t[t["doc_type"] == "concall_transcript"].reset_index(drop=True), built), built
+
+
+def drop_impossible_dates(t: pd.DataFrame, built: date) -> pd.DataFrame:
+    """A filing date after the file was written is a parsing error: fall back to the period month, known from the
+    first day of the month after it."""
+    bad = [pd.notna(f) and f > built for f in t["filed_date"]]
+    if not any(bad):
+        return t
+    out = t.copy()
+    out.loc[bad, "filed_date"] = None
+    out.loc[bad, "available_from"] = [
+        (d.replace(day=1) + timedelta(days=32)).replace(day=1) for d in t.loc[bad, "doc_date"]
+    ]
+    return out
 
 
 def parse_regime(rows: pd.DataFrame) -> pd.DataFrame:
@@ -92,6 +109,7 @@ def load_market(ses: Any, settings: Any, base: Any) -> MarketData:
 
     codes = [*BENCHMARKS, *SECTOR_INDICES, *RATE_CODES]
     series = get(Q.AGENT_INDEX, codes=codes, since=as_of - timedelta(days=INDEX_DAYS))
+    tone, tone_built = read_tone(settings.data_dir / "text" / "doc_features_LEX_V1.parquet")
     return MarketData(
         series=series[series["date"] <= as_of].reset_index(drop=True),
         monthly=get(Q.MARKET_MONTHLY, codes=[CPI, IIP, WPI], since=as_of - timedelta(days=3 * 366), as_of=as_of),
@@ -101,5 +119,6 @@ def load_market(ses: Any, settings: Any, base: Any) -> MarketData:
         fpi_sector=get(Q.MARKET_FPI_SECTOR, since=as_of - timedelta(days=FLOW_DAYS), as_of=as_of),
         earnings=get(Q.MARKET_EARNINGS, as_of=as_of),
         dividends=get(Q.MARKET_DIVIDENDS, as_of=as_of, until=as_of + timedelta(days=60)),
-        tone=read_tone(settings.data_dir / "text" / "doc_features_LEX_V1.parquet"),
+        tone=tone,
+        tone_built=tone_built,
     )

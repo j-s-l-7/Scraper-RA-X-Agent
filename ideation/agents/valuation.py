@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from ideation.agents import technical as T
-from ideation.agents.context import Company, core_profit
+from ideation.agents.context import Company
 from ideation.agents.facts import Section, Table
 from ideation.agents.fundamentals import NEUTRAL_TAX, SRC
 from ideation.agents.universe import METRICS
@@ -77,15 +77,29 @@ def implied_roe(pb: float, coe: float) -> float:
     return coe + 100 * (pb - 1) / float(annuity)
 
 
-def scenarios(
-    profit: float, mcap: float, pe_now: float, growths: np.ndarray, pe_q: np.ndarray
-) -> list[list[float | str]]:
-    """Next year's value if profit growth and the multiple return to the lower, middle or upper quartile of the
-    company's own record. Rows: name, growth, multiple, value change."""
+def one_year_change(pe: pd.Series) -> pd.Series:
+    """Ratio of each weekly multiple to the one a year before (within ten days of it). Index: dates."""
+    pe = pe.dropna()
+    day = pd.to_datetime(pe.index)
+    old = pd.DataFrame({"at": day + pd.Timedelta(days=364), "old": pe.to_numpy()})
+    new = pd.DataFrame({"at": day, "new": pe.to_numpy()})
+    m = pd.merge_asof(new, old, on="at", tolerance=pd.Timedelta(days=10), direction="nearest")
+    return (m["new"] / m["old"]).set_axis(pe.index).dropna()
+
+
+def scenarios(pe_now: float, growths: np.ndarray, rerate: np.ndarray, usual: float) -> list[list[float | str]]:
+    """Next year's change in value per share: growth in earnings per share and the change in the multiple, each at the
+    lower quartile, middle or upper quartile of the company's own record. The multiple starts from today's, because
+    an old higher multiple coming back is a hope, not a poor case. Rows: name, growth, multiple, change in value."""
     g = np.clip(np.quantile(growths, [0.25, 0.5, 0.75]), -40, 60)
-    cases = [("Poor year, low multiple", g[0], pe_q[0]), ("Normal year, today's multiple", g[1], pe_now),
-             ("Normal year, usual multiple", g[1], pe_q[1]), ("Good year, high multiple", g[2], pe_q[2])]  # fmt: skip
-    return [[n, float(a), float(m), 100 * (profit * (1 + a / 100) * m / mcap - 1)] for n, a, m in cases]
+    k = np.clip(np.quantile(rerate, [0.25, 0.75]), 0.5, 1.6)
+    cases = [
+        ("Poor year", g[0], pe_now * min(k[0], 1.0)),
+        ("Normal year, multiple unchanged", g[1], pe_now),
+        ("Good year", g[2], pe_now * max(k[1], 1.0)),
+        ("Normal year, back to the usual multiple", g[1], usual),
+    ]
+    return [[n, float(a), float(m), 100 * ((1 + a / 100) * m / pe_now - 1)] for n, a, m in cases]
 
 
 def valuation(c: Company) -> Section:
@@ -105,61 +119,41 @@ def valuation(c: Company) -> Section:
     return s
 
 
-def _history(c: Company, s: Section) -> None:
+def own_history(c: Company) -> pd.DataFrame:
+    """Weekly multiples on the basis of the accounts used, else on the other one. Index: dates."""
     h = c.rows("valuation")
-    if len(h):
-        order = {"C": 0, "S": 1} if c.basis == "consolidated" else {"S": 0, "C": 1}
-        h = h.sort_values("basis", key=lambda b: b.map(order))
+    if h.empty:
+        return pd.DataFrame(columns=["pe", "pb", "ev"])
+    want = "C" if c.basis == "consolidated" else "S"
+    mine = h[h["basis"] == want]
+    return (mine if len(mine) else h).set_index("obs_date")[["pe", "pb", "ev"]]
+
+
+MIN_WEEKS = 150
+
+
+def _history(c: Company, s: Section) -> None:
+    h = own_history(c)
     src = "weekly multiples from screener.in, five years"
     rows = []
     for m, label, col in MULTIPLES:
         if c.lender and not METRICS[m].lenders:
             continue
-        now, st = c.number(m), c.standing(m)
+        now, st, past = c.number(m), c.standing(m), h[col].dropna().astype(float)
         med = hist = None
-        if len(h) and h[f"{col}_n"].iloc[0] >= 150 and pd.notna(h[col].iloc[0]):
-            med, hist = float(h[f"{col}_p50"].iloc[0]), 100 * float(h[f"{col}_pctile"].iloc[0])
-            s.add(f"{m}_median", f"{label}, own five-year median", med, "x", h["obs_date"].iloc[0], src)
-            s.add(
-                f"{m}_hist",
-                f"{label}, position in its own five years (0 cheapest)",
-                hist,
-                "score",
-                h["obs_date"].iloc[0],
-                src,
-            )
+        if len(past) >= MIN_WEEKS:
+            med, hist, seen = float(past.median()), 100 * float((past < past.iloc[-1]).mean()), past.index[-1]
+            s.add(f"{m}_median", f"{label}, own five-year median", med, "x", seen, src)
+            s.add(f"{m}_hist", f"{label}, position in its own five years (0 cheapest)", hist, "score", seen, src)
         if st:
-            s.add(
-                f"{m}_peers", f"{label}, median of {c.group[1]}", st["median"], "x", None, "all companies in the group"
-            )
-            s.add(
-                f"{m}_rank",
-                f"{label}, cheaper than this share of its group",
-                st["rank"],
-                "%",
-                None,
-                "all companies in the group",
-            )
+            group = f"the {len(c.group[2])} companies in {c.group[1]}"
+            s.add(f"{m}_peers", f"{label}, median of {c.group[1]}", st["median"], "x", None, group)
+            s.add(f"{m}_rank", f"{label}, cheaper than this share of its group", st["rank"], "%", None, group)
         rows.append([label, now, med, hist, st["median"] if st else None, st["rank"] if st else None])
-    s.tables.append(
-        Table(
-            "multiples",
-            "Multiples",
-            [
-                "Multiple",
-                "Now",
-                "Own 5-year median",
-                "Position in own history (0 cheapest)",
-                "Group median",
-                "Cheaper than this share of the group",
-            ],
-            rows,
-            ["text", "x", "x", "score", "x", "%"],
-            c.ctx.as_of,
-            SRC,
-            f"group: {c.group[1]}, {len(c.group[2])} companies",
-        )
-    )
+    cols = ["Multiple", "Now", "Own 5-year median", "Position in own history (0 cheapest)", "Group median",
+            "Cheaper than this share of the group"]  # fmt: skip
+    s.tables.append(Table("multiples", "Multiples", cols, rows, ["text", "x", "x", "score", "x", "%"], c.ctx.as_of, SRC,
+                          f"group: {c.group[1]}, {len(c.group[2])} companies"))  # fmt: skip
 
 
 def capital(c: Company) -> dict[str, float] | None:
@@ -251,49 +245,44 @@ def _priced_in_lender(c: Company, s: Section, src: str) -> None:
 
 
 def _scenarios(c: Company, s: Section) -> None:
-    h, y = c.rows("valuation"), c.years
-    prof = core_profit(y)
-    g = (100 * (prof / prof.shift().where(prof.shift() > 0) - 1)).dropna().tail(10).to_numpy()
-    pe, mcap, now = c.number("pe"), c.number("mcap"), c.number("np_ttm")
-    basis = "C" if c.basis == "consolidated" else "S"
-    h = h[h["basis"] == basis] if len(h) else h
-    if pe is None or not len(h) or h["pe_n"].iloc[0] < 150 or len(g) < 6:
-        s.add(
-            "up",
-            "Scenarios for the next year",
-            None,
-            reason="needs a profit, six years of growth and three years of P/E history",
-        )
+    y, pe, past = c.years, c.number("pe"), own_history(c)["pe"].astype(float)
+    eps = y["eps"].where(y["eps"].abs() >= 1)
+    g = (100 * (eps / eps.shift().where(eps.shift() > 0) - 1)).dropna().tail(10).to_numpy()
+    turn = one_year_change(past)
+    if pe is None or len(turn) < MIN_WEEKS or len(g) < 6:
+        why = "needs a profit now, six years of earnings growth and four years of P/E history"
+        s.add("up", "Scenarios for the next year", None, reason=why)
         return
-    rows = scenarios(now, mcap, pe, g, h[["pe_p25", "pe_p50", "pe_p75"]].iloc[0].to_numpy(dtype=float))
-    a = c.ctx.as_of
+    rows = scenarios(pe, g, turn.to_numpy(), float(past.median()))
+    a, own = c.ctx.as_of, "own quartiles: yearly growth in earnings per share, one-year changes in P/E"
+    cols = ["Case", "Growth in earnings per share", "P/E", "Change in value"]
     s.tables.append(
         Table(
             "cases",
             "Arithmetic for the next twelve months",
-            ["Case", "Profit growth", "P/E", "Change in value"],
+            cols,
             rows,
             ["text", "%+", "x", "%+"],
             a,
-            "its own quartiles: ten years of profit growth, five years of P/E",
-            "arithmetic on its own past, not a forecast",
+            own,
+            "arithmetic on its own past, not a forecast; dividends left out",
         )
     )
-    for key, i in (("down", 0), ("flat", 1), ("mid", 2), ("up", 3)):
-        s.add(key, f"{rows[i][0]}: change in value", rows[i][3], "%+", a, "own quartiles")
-    if rows[0][3] < 0 < rows[3][3]:
+    for key, i in (("down", 0), ("mid", 1), ("up", 2), ("usual", 3)):
+        s.add(key, f"{rows[i][0]}: change in value", rows[i][3], "%+", a, own)
+    if rows[0][3] < 0 < rows[2][3]:
         s.add(
             "skew",
-            "Gain in the good case for each unit of loss in the poor case",
-            rows[3][3] / -rows[0][3],
+            "Gain in the good year for each unit of loss in the poor year",
+            rows[2][3] / -rows[0][3],
             "ratio",
             a,
-            "own quartiles",
+            own,
         )
         s.say(
-            "If next year's profit growth and P/E sit at the poor or good end of its own record, the "
-            "value changes by {val.down} or "
-            "{val.up}: {val.skew} of gain for each unit of loss."
+            "On its own record, a poor year from here means {val.down} and a good year {val.up}: "
+            "{val.skew} of gain for each "
+            "unit of loss."
         )
 
 

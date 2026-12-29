@@ -525,36 +525,11 @@ AGENT_FACTS = NamedQuery(
 
 AGENT_VALUATION = NamedQuery(
     "agent_valuation",
-    """
-    with h as (
-      select company_id, basis, obs_date, pe::float8 as pe, pbv::float8 as pb, ev_multiple::float8 as ev
-      from equity.valuation_history where company_id = any(%(ids)s) and obs_date >= %(since)s
-    ), last as (
-      select company_id, basis, max(obs_date) as obs_date,
-             (array_agg(pe order by obs_date desc) filter (where pe is not null))[1] as pe,
-             (array_agg(pb order by obs_date desc) filter (where pb is not null))[1] as pb,
-             (array_agg(ev order by obs_date desc) filter (where ev is not null))[1] as ev
-      from h group by company_id, basis
-    )
-    select l.company_id, l.basis, l.obs_date, min(h.obs_date) as first_date, l.pe, l.pb, l.ev,
-           count(h.pe) as pe_n, count(h.pb) as pb_n, count(h.ev) as ev_n,
-           percentile_cont(0.25) within group (order by h.pe) as pe_p25,
-           percentile_cont(0.5) within group (order by h.pe) as pe_p50,
-           percentile_cont(0.75) within group (order by h.pe) as pe_p75,
-           percentile_cont(0.25) within group (order by h.pb) as pb_p25,
-           percentile_cont(0.5) within group (order by h.pb) as pb_p50,
-           percentile_cont(0.75) within group (order by h.pb) as pb_p75,
-           percentile_cont(0.25) within group (order by h.ev) as ev_p25,
-           percentile_cont(0.5) within group (order by h.ev) as ev_p50,
-           percentile_cont(0.75) within group (order by h.ev) as ev_p75,
-           avg((h.pe <= l.pe)::int) filter (where h.pe is not null) as pe_pctile,
-           avg((h.pb <= l.pb)::int) filter (where h.pb is not null) as pb_pctile,
-           avg((h.ev <= l.ev)::int) filter (where h.ev is not null) as ev_pctile
-    from h join last l using (company_id, basis)
-    group by l.company_id, l.basis, l.obs_date, l.pe, l.pb, l.ev
-    """,
+    "select company_id, basis, obs_date, pe::float8 as pe, pbv::float8 as pb, ev_multiple::float8 as ev"
+    " from equity.valuation_history where company_id = any(%(ids)s) and obs_date >= %(since)s"
+    " order by company_id, basis, obs_date",
     sources=("equity.valuation_history",),
-    doc="Current multiples against the company's own history since a date. Weekly rows; ~20 ms for one company.",
+    doc="Weekly multiples since a date, on both bases (about 260 rows per company and basis for five years).",
 )
 
 AGENT_SHAREHOLDING = NamedQuery(

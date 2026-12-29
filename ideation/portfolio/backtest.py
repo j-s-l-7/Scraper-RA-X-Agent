@@ -174,7 +174,7 @@ def bl_weigher(decisions: list[Decision], capital: float, prof: dict[str, Any], 
             best = _smallest_passing(attempt, first, cap)
         book = best[2]
         info = {"ic_used": ic, "ic_from": dec.ic_from, "candidates": len(frame), "pool": len(dec.pool), "k": book["k"],
-                "turnover_live_rule": None if old is None else first[0], "penalty_multiplier": best[1],
+                "turnover_unforced": None if old is None else first[0], "penalty_multiplier": best[1],
                 "cap_met": old is None or best[0] <= cap, "beta": book["beta"], "eff_n": book["eff_n"],
                 "opt_status": book["opt_status"], "alloc_status": book["alloc_status"],
                 "forced_sells": 0 if old is None else len(old) - len(keep)}  # fmt: skip

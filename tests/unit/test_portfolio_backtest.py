@@ -122,7 +122,7 @@ def test_costs_lower_the_net_return_by_the_trades(shuffled: tuple) -> None:
 def test_turnover_cap_holds_against_the_drifted_book(shuffled: tuple, capital: int) -> None:
     rows = _run(shuffled, capital).rows[1:]
     cap = CFG["optimiser"]["turnover_cap"]
-    assert any(r["turnover_live_rule"] > cap for r in rows)  # otherwise the test proves nothing
+    assert any(r["turnover_unforced"] > cap for r in rows)  # otherwise the test proves nothing
     assert all(r["turnover"] <= cap for r in rows)
     assert all(r["cap_met"] for r in rows)
 

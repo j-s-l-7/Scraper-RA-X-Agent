@@ -230,9 +230,9 @@ def render_portfolio(res: dict[str, Any], cfg: dict[str, Any], meta: dict[str, A
             "The no-view book still picks from a shortlist the ranking chose, so it cannot show what the ranking adds. The first column can.", ""]  # fmt: skip
     out += table(["Book", "Ranking: shortlist minus liquid pool", "Optimiser: no-view book minus shortlist", "Views: book minus no-view book"], [[label(x), *(_diff(d) for d in x["steps"].values())] for x in books])
     out += ["## Each rebalance", ""]
-    out += table(["Book", "Anchor", "IC used", "IC from", "Pool", "Candidates", "Names", "Carried over", "Cash", "Turnover: live rule", "Turnover: used", "Penalty x", "Cost", "Cap met"],
+    out += table(["Book", "Anchor", "IC used", "IC from", "Pool", "Candidates", "Names", "Carried over", "Cash", "Turnover at the configured penalty", "Turnover used", "Penalty x", "Cost", "Cap met"],
                  [[label(x), r["anchor"], f"{r['ic_used']:.4f}", ", ".join(a[:4] for a in r["ic_from"]) or "fallback", r["pool"], r["candidates"], r["names"], r["carried"], pct(r["cash"] / x["capital"]),
-                   pct(r["turnover_live_rule"], 0), pct(r["turnover"], 0), f"{r['penalty_multiplier']:.1f}", rupees(r["cost"]), "yes" if r["cap_met"] else "NO"] for x in books for r in x["anchors"]])  # fmt: skip
+                   pct(r["turnover_unforced"], 0), pct(r["turnover"], 0), f"{r['penalty_multiplier']:.1f}", rupees(r["cost"]), "yes" if r["cap_met"] else "NO"] for x in books for r in x["anchors"]])  # fmt: skip
     bench = refs["n500_price"]["vol"]
     out += ["## Clearance thresholds and M2 (reported, not gates)", ""]
     out += table(["Book", "Sharpe > 2", "Max drawdown under 15%", "M2"], [[label(x), "yes" if x["book"]["clears_sharpe_2"] else "no", "yes" if x["book"]["clears_dd_15"] else "no", pct(x["book"]["m2"])] for x in books])
@@ -242,7 +242,7 @@ def render_portfolio(res: dict[str, Any], cfg: dict[str, Any], meta: dict[str, A
             "- Timing: decided at the anchor close, bought at the next session's close (the label entry), held until the next book replaces it on the same session a year later. Marks are month ends; drawdowns within a month are not seen.",
             "- Each June starts from the tier's own capital and yearly results are chained. This keeps the fixed charges and the number of names of the tier; compounding a small account would dilute both.",
             "- Shares are whole at the anchor-close price; the resulting rupee amounts are invested at the next close. Uninvested cash earns nothing. Sell costs of the old book are set aside before the new one is sized. Everything is sold at the end.",
-            f"- Turnover cap {pct(cfg['optimiser']['turnover_cap'], 0)} one-way against the drifted book. The live command applies it only to its first solve and does not add previous holdings to the candidates, so its own books exceed the cap ('live rule' column). Here previous holdings that still pass the filters are candidates (as the plan says) and the turnover penalty is raised to the smallest tested value that meets the cap.",
+            f"- Turnover cap {pct(cfg['optimiser']['turnover_cap'], 0)} one-way against the drifted book. The live command applies it only to its first solve and does not add previous holdings to the candidates, so its own books can exceed the cap. Here previous holdings that still pass the filters are candidates (as the plan says) and the turnover penalty is raised to the smallest tested value that meets the cap.",
             "- No views: the same candidates and optimiser with Q = pi. Random books use a fast whole-share rule in place of the integer programme.",
             f"- Intervals: {b['bootstrap_draws']} stationary-bootstrap draws, mean block {b['bootstrap_block_months']} months, seed {b['seed']}, the same resampled months for every series. Risk-free {pct(cfg['bl']['rf'], 0)}; Nifty 500 volatility {pct(bench)}.",
             "", "## Disclosures", "", *(f"- {d}" for d in DISCLOSURES), "", bias, "", f"Run {meta['run_id']}; snapshot {meta['snap']}."]  # fmt: skip

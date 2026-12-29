@@ -25,6 +25,7 @@ app.add_typer(lab_app, name="lab")
 
 
 def _register_subapps() -> None:
+    import ideation.backtest_cli  # noqa: F401  (adds --kind portfolio|pick to the backtest group)
     from ideation.bakeoff.cli import backtest_app, train_cmd
     from ideation.experts.cli import app as experts_app
     from ideation.features.cli import app as features_app

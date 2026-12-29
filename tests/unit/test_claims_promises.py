@@ -6,7 +6,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from ideation.agents.facts import Section
+from ideation.agents.facts import Quote, Section
 from ideation.agents.filings import WORDS, tidy
 from ideation.claims import backfill, figures, section, storyline
 from ideation.claims import guidance as G
@@ -97,6 +97,29 @@ def test_the_same_promise_with_a_later_date_is_delayed():
     assert t.status == P.DELAYED and len(t.revised) == 1 and "June 2026" in t.proof[1].text
 
 
+def test_a_slip_of_a_single_period_is_a_delay():
+    old, new = "Our new kiln at Quillonpur will be commissioned in FY26.", "Our new kiln at Quillonpur will be commissioned in FY27."
+    assert follow(call(FIRST, old), call(date(2026, 2, 5), new), on=date(2026, 3, 1)).status == P.DELAYED
+
+
+def test_done_in_the_month_after_is_late_and_a_date_in_the_next_clause_counts():
+    april = call(date(2025, 11, 5), "We commissioned the new kiln at Quillonpur, which went for commercial operation on 14th October 2025.")
+    assert follow(call(FIRST, PROMISE), april).status == P.LATE
+    vague = call(date(2025, 11, 5), "We have commissioned the new kiln at Quillonpur this quarter.")
+    assert follow(call(FIRST, PROMISE), vague).status in (P.DELIVERED, P.UNTIMED)
+
+
+def test_work_on_the_promised_plant_named_beside_another_that_is_done():
+    text = "The new clinker kiln was successfully commissioned in September, while work on a similar unit in Quillonpur is progressing."
+    first = "Our new clinker kiln at Quillonpur will be commissioned by September 2025."
+    assert follow(call(FIRST, first), call(date(2025, 11, 5), text)).status == P.MENTIONED
+
+
+def test_a_past_quarter_without_a_year_is_the_last_one():
+    (e,) = P.read_events(said("We successfully commissioned the new kiln at Quillonpur in Q1.", FILLER), date(2025, 8, 5))
+    assert (e.first, e.last) == (date(2025, 4, 1), date(2025, 6, 30))
+
+
 def test_done_after_a_delay_is_delivered_late():
     t = follow(
         call(FIRST, PROMISE),
@@ -182,6 +205,12 @@ def test_kept_missed_and_not_comparable_figures():
     assert missed.outcome == G.MISSED and missed.actual == pytest.approx(10)
     assert outcome("We expect revenue of Rs. 100 crores in FY26.", rev=[1000.0, 1100.0]).outcome == G.NOT_COMPARABLE
     assert outcome(text, rev=[float("nan"), 1100.0]).outcome == G.NOT_COMPARABLE
+
+
+def test_constant_currency_is_not_compared_with_rupees():
+    g = G.Guidance("revenue_growth", 12.0, 15.0, "%", "FY26", 2026, quote=Quote("g", "We expect growth of 12% to 15% in constant currency terms.", "concall_transcript", "Q4 FY25", 5))
+    (o,) = figures.outcomes([g], results(rev=[1000.0, 1200.0]))
+    assert o.outcome == G.NOT_COMPARABLE and "constant currency" in o.reason
 
 
 def test_a_conditional_figure_is_not_read():

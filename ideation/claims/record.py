@@ -21,7 +21,7 @@ from ideation.claims import topics as T
 from ideation.claims.pages import Pages, body_lines, flat, sentences
 from ideation.claims.speakers import split_turns
 
-VERSION = "record-14"
+VERSION = "record-16"
 """Bump when a rule in promises.py, figures.py, when.py or storyline.py changes: it is part of the cache key."""
 CALLS, DECKS = 12, 12
 MONTHS = 40
@@ -34,8 +34,8 @@ SHOWN = 30
 KEPT, MISSED, DELAYED = "kept", "missed", "delayed"
 CHECK = "promises_kept"
 _RESULT = {P.DELIVERED: KEPT, P.LATE: DELAYED, P.DELAYED: DELAYED, G.MET: KEPT, G.BEAT: KEPT, G.MISSED: MISSED}
-_UNSCORED = ("capex",)
-"""Spending less than planned may be thrift or delay, so it is shown and not judged."""
+_UNSCORED = ("capex", "tax_rate")
+"""A tax rate is a forecast, not a promise. Spending less than planned may be thrift or delay, so it is shown and not judged."""
 
 Check = Callable[[str, str, int, str], dict[str, Any] | None]
 
@@ -221,6 +221,8 @@ def _judge(s: Section, known: list[Item], n: Counter[str], day: date) -> None:
     if len(known) < MIN_RESOLVED:
         s.gaps.append(Gap("filings.promise_record", label, "too few promises with a known result to judge"))
         s.check(CHECK, label, "unknown", weight=3)
+        if known:
+            s.say("Promises with a known result: {filings.promises_kept} kept, {filings.promises_missed} missed and {filings.promises_delayed} delayed, too few to judge management by.")
         return
     share = n[KEPT] / len(known)
     s.add("promises_share", "Share of them kept", 100 * share, "%", day, note="companies report what they finished more readily than what they did not")
@@ -289,17 +291,22 @@ def _figure_table(figs: list[Figure], direction: dict[tuple, str], day: date) ->
         ["", "ratio", "ratio", "", "", "", "", "", "", "", "ratio", "", "", ""],
         day,
         "earnings call transcripts",
-        "the outcome compares what was first said with what was reported; capital spending is shown and not counted",
+        "the outcome compares what was first said with what was reported; capital spending and tax rates are shown and not counted",
     )  # fmt: skip
 
 
 _ORDER = (P.DELAYED, P.LATE, P.DELIVERED, P.UNTIMED, P.NOT_DUE, P.SILENT, P.MENTIONED, P.NO_CALL, P.UNCLEAR)
 
 
-def cite(src: P.Source, page: int) -> str:
+def about(p: P.Promise) -> str:
+    """The words that single the thing out."""
+    return ", ".join((*p.thing.names, *p.thing.parts, *p.thing.amounts, *p.thing.nouns)) or p.topic
+
+
+def cite(src: P.Source, page: int, speaker: str = "") -> str:
     if src.doc_type == "announcement":
         return f"exchange announcement, {src.period}"
-    return Quote("", "", src.doc_type, src.period, page).cite()
+    return ", ".join(x for x in (speaker, Quote("", "", src.doc_type, src.period, page).cite()) if x)
 
 
 def _trail_table(trails: list[P.Trail], day: date) -> Table:
@@ -307,14 +314,14 @@ def _trail_table(trails: list[P.Trail], day: date) -> Table:
     for t in sorted(trails, key=lambda t: (_ORDER.index(t.status), -t.source.said.toordinal()))[:SHOWN]:
         p = t.promise
         moves = "; ".join(dict.fromkeys(f"{r.due} ({src.period})" for src, r in t.revised))
-        rows.append([p.topic, p.due, t.source.period, moves, t.status, p.text, cite(t.source, p.page),
-                     t.proof[1].text if t.proof else "", cite(t.proof[0], t.proof[1].page) if t.proof else ""])  # fmt: skip
+        rows.append([p.topic, about(p), p.due, t.source.period, moves, t.status, p.text, cite(t.source, p.page, p.speaker),
+                     t.proof[1].text if t.proof else "", cite(t.proof[0], t.proof[1].page, t.proof[1].speaker) if t.proof else ""])  # fmt: skip
     return Table(
         "promises",
         "Dated promises and what later filings say",
-        ["Subject", "Promised for", "First said", "Said again", "Result", "Promise", "Where", "Evidence", "Evidence in"],
+        ["Subject", "About", "Promised for", "First said", "Said again", "Result", "Promise", "Where", "Evidence", "Evidence in"],
         rows,
-        [""] * 9,
+        [""] * 10,
         day,
         "earnings calls, presentations and exchange announcements",
         "a result is given only on a later statement about the same thing",

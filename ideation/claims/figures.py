@@ -178,6 +178,7 @@ def extract(sents: list[Any], said: date) -> list[tuple[G.Guidance, Any]]:
 
 ROUND = 1.0
 """Points under a promised growth rate that still count as met: such rates are said in round numbers."""
+_CONSTANT = _rx(r"\b(?:constant[- ]currency|cc (?:terms|growth|basis))\b")
 UNSURE_DEBT = "reported borrowings include leases and are before cash, which may not be the debt meant"
 UNSURE_SIZE = "the figure is far from the company's own size, so it may be for one part of it"
 
@@ -205,6 +206,8 @@ def _doubt(g: G.Guidance, o: G.Outcome, actuals: Any) -> str:
     """Why a figure that was looked up still says nothing about the promise; empty when it does."""
     if g.metric == "debt":
         return UNSURE_DEBT
+    if g.quote and _CONSTANT.search(g.quote.text):
+        return "said in constant currency; results are reported in rupees"
     df, ends = _frame(actuals, g)
     if g.unit == "cr" and g.metric != "capex":
         base = G._sum(df, _year_before(ends), COLUMN.get(g.metric, "rev"))

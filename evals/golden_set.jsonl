@@ -19,9 +19,10 @@
 {"id": "m1", "category": "market", "question": "How is the Indian market doing?", "tools": ["market"]}
 {"id": "m2", "category": "market", "question": "Are foreign investors buying?", "tools": ["market"]}
 {"id": "m3", "category": "market", "question": "Which sectors are leading?", "tools": ["market"]}
-{"id": "i1", "category": "ideas", "question": "What should I buy this week?", "tools": ["weekly_pack"], "text": ["No tested model has passed"]}
+{"id": "i1", "category": "ideas", "question": "What should I buy this week?", "tools": ["daily_decisions"], "text": ["no version passed the bar"]}
 {"id": "i2", "category": "ideas", "question": "Show me the avoid list", "tools": ["weekly_pack"], "text": ["Avoid"]}
 {"id": "p1", "category": "risk", "question": "What is the risk of the portfolio for 10 lakh?", "tools": ["portfolio_risk"]}
+{"id": "i3", "category": "ideas", "question": "What should I sell today?", "tools": ["daily_decisions"], "text": ["cannot sell before a fall"]}
 {"id": "p2", "category": "record", "question": "What is your track record?", "tools": ["track_record"]}
 {"id": "t1", "category": "tools", "question": "How are capital gains on shares taxed?", "text": ["tax"]}
 {"id": "t2", "category": "tools", "question": "Is the market open now?", "text": ["India time"]}

@@ -37,6 +37,8 @@ ROUTES: tuple[tuple[str, re.Pattern[str]], ...] = tuple((k, re.compile(p, re.I))
     ("tax", r"\bcapital gains?\b|\bstcg\b|\bltcg\b|\btax(?:es|ed)?\b"),
     ("record", r"\btrack record\b|\bhit rate\b|\bhow (?:have|did) (?:the|your|our|past) .*\b(?:recommendations?|calls?|ideas|picks)\b|\bpast (?:calls|picks|recommendations)\b"),
     ("risk", r"\b(?:portfolio|book|value at risk|stress test|drawdown|allocation)\b"),
+    ("ideas", r"\b(?:what|which|anything|should i|do i)\b[^?]{0,40}\b(?:buy|sell|hold|trim|exit)\b[^?]{0,30}\b(?:today|now|tonight|tomorrow|this week)\b"
+              r"|\b(?:today'?s|daily|this evening'?s) (?:decisions?|trades?|orders?|calls?|picks?)\b"),
     ("ideas", r"\b(?:top|best|new|this week'?s|weekly|current|your)\b.*\b(?:ideas?|picks?|recommendations?|buys?|stocks? to (?:buy|avoid))\b"
               r"|\bwhat (?:should|can) i (?:buy|avoid|invest in)\b|\bavoid list\b|\brecommend\b"),
 ))  # fmt: skip
@@ -292,10 +294,17 @@ class Engine:
 
     def pack(self) -> dict[str, Any] | None:
         """The weekly pack that belongs to the prices in use."""
+        return self._report("weekly", "pack.json")
+
+    def daily(self) -> dict[str, Any] | None:
+        """The evening decisions that belong to the prices in use."""
+        return self._report("daily", "daily.json")
+
+    def _report(self, name: str, file: str) -> dict[str, Any] | None:
         import json
 
-        for kind in ("weekly", "weekly_draft"):
-            f = self.settings.data_dir / "reports" / str(self.base.as_of) / kind / "pack.json"
+        for kind in (name, f"{name}_draft"):
+            f = self.settings.data_dir / "reports" / str(self.base.as_of) / kind / file
             if f.is_file():
                 return dict(json.loads(f.read_text(encoding="utf-8")))
         return None
@@ -579,6 +588,10 @@ class Engine:
     def _ideas(self, question: str) -> Iterator[dict[str, Any]]:
         from ideation.agents.facts import Table
 
+        lists = re.search(r"\bavoid|\bworst\b|\blists?\b|\bone year|\b1 ?y|long[- ]term|\bweekly\b", question, re.I)
+        if not lists and (today := self.daily()):
+            yield from self._today(today)
+            return
         pack = self.pack()
         if pack:
             yield from self._week(question, pack)
@@ -610,6 +623,21 @@ class Engine:
             "type": "text",
             "text": "No tested model has passed the promotion test, so this order is a weak tilt. Ask about any name for its full case.",
         }
+
+    def _today(self, d: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        """The evening's decisions on the paper book, in the words of the report."""
+        from ideation.agents.facts import Table
+
+        rows = d["decisions"]
+        yield from self._tool("daily_decisions", f"{len(rows)} decisions as of {d['as_of']}" + (" (draft)" if d["draft"] else ""))
+        day = date.fromisoformat(d["as_of"])
+        titles = {"EXIT": "Sell all", "TRIM": "Sell some", "ADD": "Buy more", "NEW": "Buy (* the five strongest)", "HOLD": "Hold"}
+        for action, title in titles.items():
+            t = [[r["symbol"] + (" *" if r["top"] else ""), r["name"], r["group"], r["target"], r["stop"], " ".join(r["reasons"])] for r in rows if r["action"] == action]
+            if t:
+                yield {"type": "text", "text": table_md(Table("today", title, ["Symbol", "Company", "Industry group", "Part of the book", "Stop", "Why"], t, ["text"] * 6, day, "evening run of the agents"))}
+        passed = sum(r["action"] == "WATCH" for r in rows)
+        yield {"type": "text", "text": f"{passed} more names rank high but were not bought; the Today page gives each reason. {d['note']} Ask about any name for its full case."}
 
     def _week(self, question: str, pack: dict[str, Any]) -> Iterator[dict[str, Any]]:
         from ideation.agents.facts import Table

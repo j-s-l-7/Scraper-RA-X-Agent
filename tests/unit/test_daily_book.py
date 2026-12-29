@@ -16,8 +16,8 @@ def view(**kw):
     return View(**({"rank": {"1Y": 0.5, "3M": 0.95}, "verdict": "mixed", "close": 100.0, "stop": 85.0} | kw))
 
 
-def name(i=1, rank=0.95, size=0, group="g", away=0.15, schemes=2, above50=True, houses=2, cyclical=False, crowd=(), **kw):
-    return B.Name(i, f"S{i:03d}", rank, size, group, away, view(**{"verdict": "favourable", **kw}), above50, schemes, houses, cyclical, crowd)
+def name(i=1, rank=0.95, size=0, group="g", away=0.15, schemes=2, above50=True, houses=2, cyclical=False, crowd=(), says=("", ""), **kw):
+    return B.Name(i, f"S{i:03d}", rank, size, group, away, view(**{"verdict": "favourable", **kw}), above50, schemes, houses, cyclical, crowd, says)
 
 
 def held(i=1, weight=0.10, gain=0.0, rested=True, verdict="mixed"):
@@ -178,3 +178,22 @@ def test_a_company_without_news_is_studied_again_every_evening():
 def test_mixed_evidence_is_not_bought_but_a_holding_may_stay():
     assert B.decide({1: name(verdict="mixed")}, [], {})[0].action == "WATCH"
     assert one(held(weight=0.10), name(verdict="mixed")).action == "HOLD"
+
+
+def test_a_company_whose_own_agent_says_wait_is_not_bought():
+    n = name(says=("wait", "the two horizons disagree"))
+    o = B.decide({1: n}, [], {})[0]
+    assert o.action == "WATCH" and "its own agent says wait" in o.reasons[0]
+
+
+def test_the_reason_a_name_was_passed_over_is_the_real_one():
+    names = {i: name(i, rank=1 - i / 1000, group="g" if i <= 4 else f"h{i}") for i in range(1, 15)}
+    out = {o.company_id: o for o in B.decide(names, [], {})}
+    assert "already holds 3 in g" in out[4].reasons[0] and "the book is full" in out[14].reasons[0]
+
+
+def test_daily_rows_do_not_make_a_long_history():
+    from ideation.agents.valuation import long_enough
+
+    assert not long_enough(pd.Series(1.0, index=pd.bdate_range("2025-11-10", periods=277)))
+    assert long_enough(pd.Series(1.0, index=pd.date_range("2022-01-07", periods=200, freq="W")))

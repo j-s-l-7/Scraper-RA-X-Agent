@@ -75,6 +75,8 @@ class Name:
     cyclical: bool = False
     crowd: tuple[str, ...] = ()
     """warnings of the other agents: the industry in India, the same trade abroad"""
+    says: tuple[str, str] = ("", "")
+    """the company's own agent before the book decides: its stance and the reason"""
 
 
 @dataclass(frozen=True)
@@ -130,6 +132,8 @@ def refuse(n: Name) -> list[str]:
         out.append("there is not enough data for a view")
     elif v.verdict != "favourable":
         out.append(f"the evidence is {v.verdict}, and a book this small only buys on favourable evidence")
+    if n.says[0] in ("avoid", "wait") and v.verdict != "cautious":
+        out.append(f"its own agent says {n.says[0]}: {n.says[1]}")
     if len(n.crowd) > 1:
         out.append("the other agents warn: " + " and ".join(n.crowd))
     return out
@@ -182,6 +186,8 @@ def decide(names: dict[int, Name], held: list[Held], low_days: dict[int, int]) -
         for n in fresh:
             if n.company_id in done and done[n.company_id].action == "NEW":
                 continue
+            if left <= 0 and n.company_id in done:
+                continue  # the first reason stands
             why = refuse(n)
             if not why:
                 if left <= 0:

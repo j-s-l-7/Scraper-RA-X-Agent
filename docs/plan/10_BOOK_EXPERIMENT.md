@@ -134,3 +134,7 @@ both warn. One outside warning is printed next to the purchase.
 **Added after reading the first full draft (30 Dec 2026), untested:** a purchase needs favourable evidence, not merely evidence
 that is not cautious. The draft had bought a company with losses and dilution on its rank alone. A holding may stay when its
 evidence turns mixed.
+
+**Also added before the first recorded run, untested:** a purchase is refused when the company's own agent says avoid or wait
+(near the bottom over one year, or a top rank without an uptrend). The agents already used this rule; the book had ignored it.
+The purchase rules are frozen from here. A change needs a new round written down first, not a look at one evening's names.

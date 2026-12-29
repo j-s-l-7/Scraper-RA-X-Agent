@@ -140,6 +140,12 @@ def own_history(c: Company) -> pd.DataFrame:
 
 
 MIN_WEEKS = 150
+MIN_YEARS = 3
+"""a shorter record says nothing about what is usual; rows can be daily, so their number alone does not settle it"""
+
+
+def long_enough(past: pd.Series) -> bool:
+    return len(past) >= MIN_WEEKS and (pd.Timestamp(past.index[-1]) - pd.Timestamp(past.index[0])).days >= 365 * MIN_YEARS
 
 
 def _history(c: Company, s: Section) -> None:
@@ -151,7 +157,7 @@ def _history(c: Company, s: Section) -> None:
             continue
         now, st, past = c.number(m), c.standing(m), h[col].dropna().astype(float)
         med = hist = None
-        if len(past) >= MIN_WEEKS:
+        if long_enough(past):
             med, hist, seen = float(past.median()), 100 * float((past < past.iloc[-1]).mean()), past.index[-1]
             s.add(f"{m}_median", f"{label}, own five-year median", med, "x", seen, src)
             s.add(f"{m}_hist", f"{label}, position in its own five years (0 cheapest)", hist, "score", seen, src)

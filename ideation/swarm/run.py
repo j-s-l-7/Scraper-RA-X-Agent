@@ -40,9 +40,11 @@ ABROAD = Path(os.environ.get("IDEATION_GLOBAL_DIR", Path.home() / "Desktop/Disse
 
 
 def fill(conn: Any, prices: Any, costs: dict[str, Any]) -> list[str]:
-    """Trade the recorded orders of earlier evenings at the first close after they were issued."""
+    """Trade the orders of the last evening run at the first close after they were issued. An order that could not be
+    traded before the next run lapses: that run decides again, so nothing is bought twice."""
     rows = frame(conn, "select r.rec_id, r.as_of, r.issued_at, r.company_id, r.symbol, r.action, r.levels from ideation.recommendation r"
-                 " where r.source = 'daily' and r.levels ? 'order' and not exists (select 1 from ideation.trade t where t.rec_id = r.rec_id) order by (r.action in ('NEW', 'ADD')), r.rec_id")  # fmt: skip
+                 " where r.source = 'daily' and r.levels ? 'order'"
+                 " and r.as_of = (select max(as_of) from ideation.recommendation where source = 'daily') and not exists (select 1 from ideation.trade t where t.rec_id = r.rec_id) order by (r.action in ('NEW', 'ADD')), r.rec_id")  # fmt: skip
     done = []
     for r in rows.itertuples():
         raw = prices.of(int(r.company_id), "close_raw")
@@ -116,15 +118,15 @@ def agents(conn: Any, day: date, table: pd.DataFrame, stances: dict[int, tuple[s
             rows.append((aid, "price", None, r["symbol"], r["name"], r["iso3"], str(s), w, Jsonb({}), Jsonb(R.clean({c: r[c] for c in cols}) | {"priced_on": str(r.get("read_to", r["last_date"]))[:10], "industry": r["industry"]}), day, day))
             if aid not in old or old[aid][0] != s:
                 views.append((aid, day, str(s), None, w, Jsonb({})))
-    with conn.transaction(), conn.cursor() as cur:
-        cur.execute("update ideation.agent set active = false")
-        cur.executemany(
+    with conn.transaction():
+        conn.execute("update ideation.agent set active = false")
+        conn.executemany(
             "insert into ideation.agent (agent_id, tier, company_id, symbol, name, country, stance, reason, thesis, state, looked_on, woke_on) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
             " on conflict (agent_id) do update set symbol = excluded.symbol, name = excluded.name, stance = excluded.stance, reason = excluded.reason, state = excluded.state, looked_on = excluded.looked_on, active = true,"
             " thesis = case when excluded.woke_on is null then ideation.agent.thesis else excluded.thesis end, woke_on = coalesce(excluded.woke_on, ideation.agent.woke_on)", rows)  # fmt: skip
-        cur.executemany("insert into ideation.agent_view (agent_id, day, stance, verdict, reason, thesis) values (%s, %s, %s, %s, %s, %s)"
+        conn.executemany("insert into ideation.agent_view (agent_id, day, stance, verdict, reason, thesis) values (%s, %s, %s, %s, %s, %s)"
                         " on conflict (agent_id, day) do update set stance = excluded.stance, verdict = excluded.verdict, reason = excluded.reason, thesis = excluded.thesis", views)  # fmt: skip
-        cur.executemany("insert into ideation.agent_event (agent_id, day, kind, text, url) values (%s, %s, %s, %s, %s) on conflict do nothing",
+        conn.executemany("insert into ideation.agent_event (agent_id, day, kind, text, url) values (%s, %s, %s, %s, %s) on conflict do nothing",
                         [(R.agent_id(e.company_id), day, e.kind, e.text, e.url) for e in events if e.company_id in table.index])  # fmt: skip
     return {"agents": len(rows), "full": len(table), "price": len(rows) - len(table), "views changed": len(views), "events": len(events)}
 
@@ -175,6 +177,7 @@ def daily_cmd(
     if bad:
         typer.echo("; ".join(f"{g.name}: {g.detail}" for g in bad), err=True)
         raise typer.Exit(2)
+    before = {p.name for p in (settings.data_dir / "snapshots").glob("*")}
     if not skip_data:
         for group in STEPS:
             for args in group:
@@ -184,9 +187,12 @@ def daily_cmd(
                     typer.echo(str(exc), err=True)
                     raise typer.Exit(1) from exc
     base, costs = research.load(settings), load_costs(settings.config_dir)
-    if not skip_data:
+    if base.snap_id not in before:
         (settings.data_dir / "snapshots" / base.snap_id / ".daily").touch()
     day, table = base.as_of, base.table
+    if day != newest and not draft:
+        typer.echo(f"the snapshot is of {day} but closing prices go to {newest}: run without --skip-data", err=True)
+        raise typer.Exit(2)
     with Writer.from_settings(settings).connect() as conn:
         found = latest_predict_run(conn)
         if found is None or found[1] != day:
@@ -254,8 +260,9 @@ def daily_cmd(
             hold = [a.text(v) for a, v in (A.due(A.stored(conn), table) if draft else A.check(conn, table))]
             stats: dict[str, Any] = {"decisions": dict(Counter(o.action for o in orders)), "studies": len(pages), "failed": len(failed)}
             if not draft:
-                n = _record(conn, run.run_id, day, orders, worth, ended)
-                stats |= {"recorded": n} | agents(conn, day, table, stances, theses, events, abroad)
+                with conn.transaction():
+                    n = _record(conn, run.run_id, day, orders, worth, ended)
+                    stats |= {"recorded": n} | agents(conn, day, table, stances, theses, events, abroad)
             own, _ = T.positions(T.read(conn, "own"), base.prices)
             out = write(settings, base, day, draft, orders, names, held, worth, realised, filled, ended, events, table, own, _own_advice(own, base, pages, stances, market), hold, costs, stats, abroad, home, world)
             run.stats.update(stats | {"seconds": round(time.perf_counter() - t0, 1), "out": str(out)})
@@ -276,7 +283,8 @@ def _name(base: Any, pool: pd.DataFrame, i: int, view: P.View, funds: pd.DataFra
     t = base.table.loc[i]
     f = funds.loc[i] if i in funds.index else None
     return B.Name(i, str(base.table.at[i, "symbol"]), None if pd.isna(r["rank"]) else float(r["rank"]), size, str(r["group"]), distance(base.prices.of(i)), view, bool(base.table.at[i, "sma50_gap"] > 0),
-                  int(f["schemes"]) if f is not None else 0, int(f["small"]) if f is not None else 0, bool({t["industry_group"], t["industry"]} & B.CYCLICAL), W.crowd(str(t["industry_group"]), home, world))  # fmt: skip
+                  int(f["schemes"]) if f is not None else 0, int(f["small"]) if f is not None else 0, bool({t["industry_group"], t["industry"]} & B.CYCLICAL), W.crowd(str(t["industry_group"]), home, world),
+                  L.stance(t, {"3M": None if pd.isna(r["rank"]) else float(r["rank"]), "1Y": view.rank.get("1Y")}, {"verdict": view.verdict}, None))  # fmt: skip
 
 
 def _other_exits(base: Any, calls: list[P.Open], ranks: Any, pages: dict[int, Any], market: pd.Series, first: dict[int, str], covered: set[tuple[int, str]]) -> list[P.Decision]:

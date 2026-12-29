@@ -61,7 +61,7 @@ def index_cmd(
 def search_cmd(
     symbol: Symbol,
     query: Annotated[str, typer.Argument(help="Question or words.")],
-    k: Annotated[int, typer.Option(help="Passages to show.")] = 8,
+    k: Annotated[int, typer.Option("--k", "-k", help="Passages to show.")] = 8,
     doc_type: Annotated[list[str] | None, typer.Option("--type", help="Search these document types.")] = None,
     since: Annotated[str | None, typer.Option(help="Documents from this date (YYYY-MM-DD).")] = None,
 ) -> None:
@@ -89,11 +89,12 @@ def summary_cmd(
     if doc not in _LATEST:
         raise typer.BadParameter(f"--doc must be one of {sorted(_LATEST)}")
     library, company_id, docs, _, _ = _prepare(symbol)
-    latest = pick(docs, [_LATEST[doc]], 1)
-    nodes = summarize(library, company_id, doc_sha(latest[0])) if latest else []
+    # newest first; a catalog row whose file is missing is not in the index, so the one before it is used
+    found = ((d, summarize(library, company_id, doc_sha(d))) for d in pick(docs, [_LATEST[doc]], None))
+    latest, nodes = next((f for f in found if f[1]), (None, []))
     if not nodes:
         raise typer.BadParameter(f"no readable {_LATEST[doc]} for {symbol.upper()}")
     root = nodes[-1]
-    typer.echo(f"{symbol.upper()} {latest[0]['period_label']}, pages {root.page_from}-{root.page_to}\n\n{root.text}")
+    typer.echo(f"{symbol.upper()} {latest['period_label']}, pages {root.page_from}-{root.page_to}\n\n{root.text}")
     for n in [n for n in nodes if n.level == max(1, root.level - 1) and n is not root]:
         typer.echo(f"\n[pp. {n.page_from}-{n.page_to}] {n.text}")

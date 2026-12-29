@@ -103,7 +103,14 @@ def test_every_named_query_is_backtest_safe_or_live_tooling() -> None:
     """Named queries in lake/queries.py must not touch banned sources; any future live-only one must be listed.
     A query with ``snapshot_exempt`` is snapshot-only (05 O5) and must still be refused in backtest mode."""
     # P8 research agents describe a company as it is today; nothing that trains or backtests may use these.
-    live_only = {"agent_announcements", "agent_gaps", "agent_news", "agent_snapshots", "agent_valuation", "agent_vendor"}
+    live_only = {
+        "agent_announcements",
+        "agent_gaps",
+        "agent_news",
+        "agent_snapshots",
+        "agent_valuation",
+        "agent_vendor",
+    }
     snapshot_only = {"earnings_vendor_full"}
     named = {v.name for v in vars(Q).values() if isinstance(v, NamedQuery)}
     assert live_only <= named

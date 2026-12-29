@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """The lab panel: one frame of U_score members at MONTHLY anchors with fundamental (monthly rebuild), quality,
 technical/regime columns and 1Y labels read only through ``load_labels(unsealed_only(...))``.
 

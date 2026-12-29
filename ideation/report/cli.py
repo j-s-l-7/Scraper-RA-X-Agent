@@ -1,4 +1,4 @@
-# ruff: noqa: E501, RUF013
+# ruff: noqa: RUF013
 """``ideation report research`` and ``ideation holdout unseal|status``."""
 
 from __future__ import annotations

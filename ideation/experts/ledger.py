@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """Forward-return ledger (04 §6). Pure computation + report; no database, no clock.
 
 Entry = raw close of the first good session strictly after the post's IST date. A horizon return is filled only once the

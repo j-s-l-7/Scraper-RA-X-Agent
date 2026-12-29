@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """Point-in-time quality / investment features for the accuracy lab (config/features_quality.yaml).
 
 Same contract as :mod:`ideation.features.fundamental`: ``view.fundamentals`` already returns only facts with

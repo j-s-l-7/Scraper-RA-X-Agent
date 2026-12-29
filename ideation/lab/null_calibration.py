@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """Null calibration of the shuffled-target control (diagnostic, NOT a new trial).
 
 CTRL_SHUFFLED is one draw of a random model. Its IC is not zero in a block: one fitted random direction is applied to 12

@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """``ideation lab ...``: build monthly inputs, run the lab trials, write the report."""
 
 from __future__ import annotations

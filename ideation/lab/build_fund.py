@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """Monthly-anchor fundamental features, built in-process into ``IDEATION_DATA_DIR/lab/<snap>/`` (never into the
 shared ``outputs/<snap>/``, whose sha256 other phases pin). Same builder as ``ideation features build``."""
 

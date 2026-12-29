@@ -14,11 +14,13 @@ import pandas as pd
 
 from ideation.weekly.policy import COOL_OFF, KEEP_RANK, Open, View, exits, promoters_sold
 
-NAMES = 25
-MIX = (13, 7, 5)
-"""places for large (100 largest), mid (101-250) and small (251-500); anything smaller is a micro cap and is not bought.
-The owner's choice: most of the book in large companies. Nearest tested mix: 50/30/20. Places that small or mid companies
-cannot fill go to large ones."""
+NAMES = 10
+MIX = (10, 4, 0)
+"""most places for large (100 largest), mid (101-250) and small (251-500) companies; anything smaller is a micro cap.
+The owner wants few names, large and mid only, most of the book in large ones. Ten did best of 1, 3, 5, 10 and 25 on past
+data. To let small companies in again, give them places: the rules below for them then apply."""
+TOP = 5
+"""the strongest purchases are marked, so that the record can compare them with the rest"""
 FUND_HOUSES = 2
 """a small company needs small cap schemes of this many fund houses among its holders"""
 CYCLICAL = {
@@ -29,10 +31,8 @@ CYCLICAL = {
 ENTER = 0.75
 """least rank for a purchase; a holding leaves under 0.70"""
 SIZES = ("large", "mid", "small", "micro")
-PER_INDUSTRY = 6
-CAP = 0.08
-USUAL_STOP = 0.15
-BY_VERDICT = {"favourable": 1.25, "cautious": 0.5}
+PER_INDUSTRY = 3
+CAP = 0.13
 ADD_RANK = 0.90
 GAIN_REVIEW = 0.15
 BAND = 0.01
@@ -73,6 +73,8 @@ class Name:
     houses: int = 0
     """fund houses whose small cap scheme is among them"""
     cyclical: bool = False
+    crowd: tuple[str, ...] = ()
+    """warnings of the other agents: the industry in India, the same trade abroad"""
 
 
 @dataclass(frozen=True)
@@ -97,9 +99,8 @@ def pool(table: pd.DataFrame, score: pd.Series) -> pd.DataFrame:
 
 
 def base_weight(n: Name) -> float:
-    """One twenty-fifth of the book, more for a steady share and less for a jumpy one, moved by the evidence."""
-    w = USUAL_STOP / n.away / NAMES * BY_VERDICT.get(n.view.verdict or "", 1.0)
-    return min(CAP, w)
+    """Equal parts; half of one when the evidence is cautious."""
+    return 1 / NAMES * (0.5 if n.view.verdict == "cautious" else 1.0)
 
 
 def _words(x: float) -> str:
@@ -127,6 +128,8 @@ def refuse(n: Name) -> list[str]:
         out.append("the evidence is cautious" + (f" ({'; '.join(v.against[:2])})" if v.against else ""))
     elif v.verdict is None or v.verdict.startswith("not enough"):
         out.append("there is not enough data for a view")
+    if len(n.crowd) > 1:
+        out.append("the other agents warn: " + " and ".join(n.crowd))
     return out
 
 
@@ -169,7 +172,7 @@ def decide(names: dict[int, Name], held: list[Held], low_days: dict[int, int]) -
     money = 1 - sum(o.target for o in stay)
     left = NAMES - len(stay)
     mine = {h.company_id for h in held}
-    fresh = sorted((n for n in names.values() if n.company_id not in mine and n.rank is not None and n.rank >= ENTER and n.size < 3), key=lambda n: (-(n.rank or 0), n.symbol))
+    fresh = sorted((n for n in names.values() if n.company_id not in mine and n.rank is not None and n.rank >= ENTER and n.size < 3 and MIX[n.size]), key=lambda n: (-(n.rank or 0), n.symbol))
     done: dict[int, Order] = {}
     for spill in (False, True):
         if spill:
@@ -187,6 +190,7 @@ def decide(names: dict[int, Name], held: list[Held], low_days: dict[int, int]) -
                     why = [f"the book already holds {PER_INDUSTRY} in {n.group}"]
             held_by = f"{n.schemes} mutual fund scheme{'' if n.schemes == 1 else 's'} with 1% or more" if n.schemes else "no mutual fund scheme named"
             where = f"Ranks above {100 * (n.rank or 0):.0f}% of the pool; {SIZES[n.size]} company, {held_by}; evidence {n.view.verdict}."
+            warned = (f"One warning, not enough to stop it: {n.crowd[0]}.",) if len(n.crowd) == 1 else ()
             target = min(base_weight(n), money)
             if not why and target < 0.02:
                 why = ["the book has no money left"]
@@ -196,5 +200,7 @@ def decide(names: dict[int, Name], held: list[Held], low_days: dict[int, int]) -
             room[n.size] -= 1
             groups[n.group] = groups.get(n.group, 0) + 1
             money, left = money - target, left - 1
-            done[n.company_id] = Order(n.company_id, n.symbol, "NEW", target, 0.0, (where,), {"stop_pct": round(n.away, 4), "verdict": n.view.verdict})
-    return out + sorted(done.values(), key=lambda o: o.action != "NEW")
+            done[n.company_id] = Order(n.company_id, n.symbol, "NEW", target, 0.0, (where, *warned), {"stop_pct": round(n.away, 4), "verdict": n.view.verdict, "rank": round(n.rank or 0, 4)})
+    bought = sorted((o for o in done.values() if o.action == "NEW"), key=lambda o: (names[o.company_id].view.verdict != "favourable", bool(names[o.company_id].crowd), -(names[o.company_id].rank or 0)))
+    out += [Order(**{**o.__dict__, "levels": o.levels | {"top": k < TOP}}) for k, o in enumerate(bought)]
+    return out + [o for o in done.values() if o.action != "NEW"]

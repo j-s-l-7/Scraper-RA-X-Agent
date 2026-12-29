@@ -31,24 +31,6 @@ def abroad(folder: Path, room: int) -> pd.DataFrame:
     return d[ok].sort_values("traded_value_3m_usd", ascending=False).drop_duplicates("name").head(max(room, 0)).reset_index(drop=True)
 
 
-def price_stance(d: pd.DataFrame) -> tuple[np.ndarray, list[str]]:
-    """What a price-only agent can say. It is never a call to buy: there are no accounts, filings or ranking behind it."""
-    mom, high = d["mom_12_1"].astype(float), d["high52"].astype(float)
-    month = d["ret_1m"].astype(float) / (d["vol_3m"].astype(float) / np.sqrt(12))
-    up, down = (mom > 0) & (high > 0.85), (mom < 0) & (high < 0.7)
-    stance = np.select([mom.isna(), up, down], ["no view", "rising", "falling"], "mixed")
-    why = [
-        "too little history" if s == "no view" else f"{100 * m:+.0f}% over a year to last month, {100 * (1 - h):.0f}% under its 52-week high"
-        + (f"; an unusual month ({100 * r:+.0f}%)" if abs(z) > 2 else "")
-        for s, m, h, r, z in zip(stance, mom, high, d["ret_1m"].astype(float), month.fillna(0), strict=True)
-    ]
-    return stance, why
-
-
-def full_ids(table: pd.DataFrame) -> list[int]:
-    return [int(i) for i in table.index]
-
-
 def agent_id(company_id: int) -> str:
     return f"IND:{company_id}"
 

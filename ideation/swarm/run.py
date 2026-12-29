@@ -20,11 +20,13 @@ from psycopg.types.json import Jsonb
 
 from ideation.agents.funds import schemes
 from ideation.agents.stops import distance
+from ideation.agents.universe import tradable
 from ideation.ledger import trades as T
 from ideation.ledger.book import Rec, frame, record
 from ideation.swarm import book as B
 from ideation.swarm import look as L
 from ideation.swarm import roster as R
+from ideation.swarm import world as W
 from ideation.weekly import build, gates
 from ideation.weekly import policy as P
 from ideation.weekly.run import WeeklyError, call, issued_on
@@ -107,11 +109,11 @@ def agents(conn: Any, day: date, table: pd.DataFrame, stances: dict[int, tuple[s
         if was is None or was[0] != s or (th and th["verdict"] != was[1]):
             views.append((aid, day, s, (th or {}).get("verdict") or (was[1] if was else None), why, Jsonb(th or {})))
     if len(abroad):
-        stance, why = R.price_stance(abroad)
-        cols = ["last_close", "ret_1m", "mom_12_1", "high52", "vol_1y", "traded_value_3m_usd"]
-        for r, s, w in zip(abroad.to_dict("records"), stance, why, strict=True):
+        cols = ["last_close", "ret_1w", "ret_1m", "ret_3m", "ret_12m", "gap50", "gap200", "off_high", "rsi", "vol", "volume", "traded_value_3m_usd"]
+        for r in abroad.to_dict("records"):
+            s, w = r["stance"], r["reason"]
             aid = f"{r['iso3']}:{r['symbol']}"
-            rows.append((aid, "price", None, r["symbol"], r["name"], r["iso3"], str(s), w, Jsonb({}), Jsonb(R.clean({c: r[c] for c in cols}) | {"priced_on": str(r["last_date"])[:10]}), day, None))
+            rows.append((aid, "price", None, r["symbol"], r["name"], r["iso3"], str(s), w, Jsonb({}), Jsonb(R.clean({c: r[c] for c in cols}) | {"priced_on": str(r.get("read_to", r["last_date"]))[:10], "industry": r["industry"]}), day, day))
             if aid not in old or old[aid][0] != s:
                 views.append((aid, day, str(s), None, w, Jsonb({})))
     with conn.transaction(), conn.cursor() as cur:
@@ -217,6 +219,10 @@ def daily_cmd(
             theses = {i: thesis_of(d) for i, d in pages.items()}
             say(f"{len(pages)} studies done")
 
+            abroad = W.study(ABROAD, R.abroad(ABROAD, R.TOTAL - len(table)), workers)
+            verdicts = {i: t.get("verdict") for i, t in (known | theses).items()}
+            home, world = W.home_votes(table, verdicts, tradable(table)), W.votes(abroad)
+            say(f"{len(abroad)} foreign agents studied; warned: {sum(v['warns'] for v in home.values())} industries in India, {sum(v['warns'] for v in world.values())} abroad")
             market = build.typical_share(base)
             sold = {int(c): d.isoformat() for c, d in conn.execute("select company_id, max(as_of) from ideation.recommendation where source = 'daily' and action = 'EXIT' and side = 'long' and as_of > %s group by 1", (day - timedelta(days=P.COOL_OFF),)).fetchall()}
             issue = {int(r["company_id"]): r for r in frame(conn, "select company_id, issued_at, levels from ideation.recommendation where source = 'daily' and action = 'NEW' order by rec_id").to_dict("records")}
@@ -226,12 +232,12 @@ def daily_cmd(
                 r = issue[p.company_id]
                 o = P.Open(p.company_id, p.symbol, "3M", "long", issued_on(r["issued_at"]), r["levels"], "open")
                 view = build.view_of(base, p.company_id, ranks, pages.get(p.company_id), o, market=market, paid=(p.first, p.cost))
-                names[p.company_id] = _name(base, pool, p.company_id, view, funds)
+                names[p.company_id] = _name(base, pool, p.company_id, view, funds, home, world)
                 rest = int((base.prices.sessions > pd.Timestamp(busy[p.company_id])).sum()) >= B.REST
                 mine.append(B.Held(p.company_id, p.symbol, o.issued, p.value / worth, p.close / p.cost - 1, r["levels"], rest))
             for i in [int(i) for i in pool.index[pool["rank"] >= B.ENTER]]:
                 if i not in names:
-                    names[i] = _name(base, pool, i, build.view_of(base, i, ranks, pages.get(i), None, sold=sold.get(i, "")), funds)
+                    names[i] = _name(base, pool, i, build.view_of(base, i, ranks, pages.get(i), None, sold=sold.get(i, "")), funds, home, world)
             orders = B.decide(names, mine, low_days(conn, table, day))
             ended = _other_exits(base, calls, ranks, pages, market, first, {(o.company_id, "3M") for o in orders})
             decided = {o.company_id: (o.action.lower(), o.reasons[0]) for o in orders if o.action != "WATCH"}
@@ -244,13 +250,12 @@ def daily_cmd(
                 s, why = L.stance(row, {k: None if v is None or pd.isna(v) else float(v) for k, v in per.items()}, th, decided.get(i))
                 stances[i] = (s, "; ".join(x for x in (why, _own(th), f"to read: {trouble[i]}" if i in trouble else "") if x))
             hold = [a.text(v) for a, v in (A.due(A.stored(conn), table) if draft else A.check(conn, table))]
-            abroad = R.abroad(ABROAD, R.TOTAL - len(table))
             stats: dict[str, Any] = {"decisions": dict(Counter(o.action for o in orders)), "studies": len(pages), "failed": len(failed)}
             if not draft:
                 n = _record(conn, run.run_id, day, orders, worth, ended)
                 stats |= {"recorded": n} | agents(conn, day, table, stances, theses, events, abroad)
             own, _ = T.positions(T.read(conn, "own"), base.prices)
-            out = write(settings, base, day, draft, orders, names, held, worth, realised, filled, ended, events, table, own, _own_advice(own, base, pages, stances, market), hold, costs, stats, abroad)
+            out = write(settings, base, day, draft, orders, names, held, worth, realised, filled, ended, events, table, own, _own_advice(own, base, pages, stances, market), hold, costs, stats, abroad, home, world)
             run.stats.update(stats | {"seconds": round(time.perf_counter() - t0, 1), "out": str(out)})
         if not draft:
             from ideation.ledger.marks import run_mark
@@ -263,13 +268,13 @@ def daily_cmd(
     say(f"done: {out}")
 
 
-def _name(base: Any, pool: pd.DataFrame, i: int, view: P.View, funds: pd.DataFrame) -> B.Name:
+def _name(base: Any, pool: pd.DataFrame, i: int, view: P.View, funds: pd.DataFrame, home: dict[str, Any], world: dict[str, Any]) -> B.Name:
     r = pool.loc[i]
     size = 3 if pd.isna(r["size"]) else int(r["size"])
     t = base.table.loc[i]
     f = funds.loc[i] if i in funds.index else None
     return B.Name(i, str(base.table.at[i, "symbol"]), None if pd.isna(r["rank"]) else float(r["rank"]), size, str(r["group"]), distance(base.prices.of(i)), view, bool(base.table.at[i, "sma50_gap"] > 0),
-                  int(f["schemes"]) if f is not None else 0, int(f["small"]) if f is not None else 0, bool({t["industry_group"], t["industry"]} & B.CYCLICAL))  # fmt: skip
+                  int(f["schemes"]) if f is not None else 0, int(f["small"]) if f is not None else 0, bool({t["industry_group"], t["industry"]} & B.CYCLICAL), W.crowd(str(t["industry_group"]), home, world))  # fmt: skip
 
 
 def _other_exits(base: Any, calls: list[P.Open], ranks: Any, pages: dict[int, Any], market: pd.Series, first: dict[int, str], covered: set[tuple[int, str]]) -> list[P.Decision]:

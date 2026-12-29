@@ -120,3 +120,12 @@ def home_votes(table: pd.DataFrame, verdicts: dict[int, str], liquid: pd.Series,
         up, cautious = float((x["sma200_gap"] > 0).mean()), said.count("cautious") / len(said) if said else 0.0
         out[str(group)] = {"agents": len(x), "above200": up, "cautious": cautious, "warns": len(x) >= 5 and (up < least_up or cautious > 0.5)}
     return out
+
+
+def crowd(group: str, home: dict[str, Any], world: dict[str, Any]) -> tuple[str, ...]:
+    out = []
+    if (h := home.get(group)) and h["warns"]:
+        out.append(f"only {100 * h['above200']:.0f}% of {group} shares in India are above their 200-day average" if h["above200"] < 0.35 else f"the evidence is cautious for {100 * h['cautious']:.0f}% of {group} companies in India")
+    if (w := world.get(group)) and w["warns"]:
+        out.append(f"{100 * w['falling']:.0f}% of the same trade abroad is falling ({w['agents']} companies)")
+    return tuple(out)

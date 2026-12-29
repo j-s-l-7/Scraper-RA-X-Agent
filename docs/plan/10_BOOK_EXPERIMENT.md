@@ -122,3 +122,11 @@ Indian group warns (under 35% above the 200-day average) yes/no · when the fore
 stop yes/no. The foreign veto is used if it does not cost more than one point a year; it is called an improvement only if
 significant and of the same sign in all three thirds. The foreign companies are today's most traded ones, so failed companies
 are missing from the past shares; that makes past warnings slightly too rare.
+
+**Result.** The foreign veto costs 3.5 points a year (90% interval 1.0 to 6.1) and hurts in all three thirds (-1.7, -3.7,
+-5.0): it is not used by itself. The Indian group's veto costs 1.1 (-0.4 to 2.7). The stop adds 1.6 here (-0.4 to +3.7), not
+steady. Ten names without vetoes: 28.7% a year without the stop and 31.5% with it, against 17.2%, worst fall 29% and 26%.
+These figures come from the same months the settings were chosen on, so the future should be expected to be worse.
+
+**Consensus rule taken:** the company's own agent can stop a purchase alone; the Indian group and the foreign trade can when
+both warn. One outside warning is printed next to the purchase.

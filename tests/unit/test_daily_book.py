@@ -16,11 +16,11 @@ def view(**kw):
     return View(**({"rank": {"1Y": 0.5, "3M": 0.95}, "verdict": "mixed", "close": 100.0, "stop": 85.0} | kw))
 
 
-def name(i=1, rank=0.95, size=0, group="g", away=0.15, schemes=2, above50=True, houses=2, cyclical=False, **kw):
-    return B.Name(i, f"S{i:03d}", rank, size, group, away, view(**kw), above50, schemes, houses, cyclical)
+def name(i=1, rank=0.95, size=0, group="g", away=0.15, schemes=2, above50=True, houses=2, cyclical=False, crowd=(), **kw):
+    return B.Name(i, f"S{i:03d}", rank, size, group, away, view(**kw), above50, schemes, houses, cyclical, crowd)
 
 
-def held(i=1, weight=0.04, gain=0.0, rested=True, verdict="mixed"):
+def held(i=1, weight=0.10, gain=0.0, rested=True, verdict="mixed"):
     return B.Held(i, f"S{i:03d}", "2026-12-30", weight, gain, {"stop_pct": 0.15, "verdict": verdict}, rested)
 
 
@@ -70,8 +70,8 @@ def test_a_low_rank_sells_only_when_it_lasts():
 
 
 def test_evidence_turning_cautious_halves_the_holding():
-    o = one(held(weight=0.04), name(verdict="cautious"))
-    assert (o.action, o.target) == ("TRIM", pytest.approx(0.02))
+    o = one(held(weight=0.10), name(verdict="cautious"))
+    assert (o.action, o.target) == ("TRIM", pytest.approx(0.05))
 
 
 def test_a_gain_of_fifteen_percent_is_a_review_and_not_a_sale():
@@ -81,15 +81,15 @@ def test_a_gain_of_fifteen_percent_is_a_review_and_not_a_sale():
 
 def test_more_is_bought_only_when_everything_agrees():
     good = name(verdict="favourable")
-    assert one(held(weight=0.02), good).action == "ADD"
-    assert one(held(weight=0.02, rested=False), good).action == "HOLD"
-    assert one(held(weight=0.02), name(verdict="favourable", rank=0.85)).action == "HOLD"
-    assert one(held(weight=0.02), name(verdict="favourable", close=88.0)).action == "HOLD"  # near its stop
-    assert one(held(weight=0.02), name(verdict="favourable", size=2, schemes=0)).action == "HOLD"
+    assert one(held(weight=0.05), good).action == "ADD"
+    assert one(held(weight=0.05, rested=False), good).action == "HOLD"
+    assert one(held(weight=0.05), name(verdict="favourable", rank=0.85)).action == "HOLD"
+    assert one(held(weight=0.05), name(verdict="favourable", close=88.0)).action == "HOLD"  # near its stop
+    assert one(held(weight=0.05), name(verdict="favourable", size=2, schemes=0)).action == "HOLD"
 
 
 def test_a_holding_that_grew_too_large_is_cut_to_the_limit():
-    o = one(held(weight=0.12), name(away=0.10, verdict="favourable"))
+    o = one(held(weight=0.16), name(away=0.10, verdict="favourable"))
     assert o.action == "TRIM" and o.target <= B.CAP
 
 
@@ -98,12 +98,15 @@ def test_book_keeps_its_limits():
     names = {i: name(i, rank=1 - i / 1000, size=i % 3, group=f"g{i % 5}") for i in range(1, 100)}
     out = [o for o in B.decide(names, [], {}) if o.action == "NEW"]
     assert len(out) == B.NAMES
-    assert np.bincount([names[o.company_id].size for o in out]).tolist() == list(B.MIX)
+    sizes = np.bincount([names[o.company_id].size for o in out], minlength=3).tolist()
+    assert sizes[0] >= 6 and sizes[1] <= B.MIX[1] and sizes[2] == 0
+    assert sum(o.levels["top"] for o in out) == B.TOP
     assert max(pd.Series([names[o.company_id].group for o in out]).value_counts()) <= B.PER_INDUSTRY
     assert sum(o.target for o in out) <= 1 + 1e-9 and max(o.target for o in out) <= B.CAP
 
 
-def test_no_micro_caps_and_small_caps_only_with_a_mutual_fund():
+def test_no_micro_caps_and_small_caps_only_with_a_mutual_fund(monkeypatch):
+    monkeypatch.setattr(B, "MIX", (10, 4, 2))
     names = {1: name(1, size=3), 2: name(2, size=0, schemes=0), 3: name(3, size=2, houses=2), 4: name(4, size=2, houses=1), 5: name(5, size=2, cyclical=True), 6: name(6, size=0, cyclical=True, houses=0)}
     out = {o.company_id: o for o in B.decide(names, [], {})}
     assert 1 not in out and out[3].action == out[6].action == "NEW"
@@ -150,3 +153,19 @@ def test_small_cap_schemes_are_counted_by_house():
     assert small_cap_house("Axis Mutual Fund Trustee Ltd A/C Axis Mutual Fund A/C Axis Small Cap Fund") == "axis"
     assert small_cap_house("Uti Value Fund, Uti Small Cap Fund, Uti Elss Tax Saver Fund") == "uti"
     assert small_cap_house("Bandhan Nifty Small Cap 250 Index Fund") == small_cap_house("Kotak Midcap Fund") == ""
+
+
+def test_one_outside_warning_is_shown_and_two_stop_a_purchase():
+    names = {1: name(1, crowd=("a",)), 2: name(2, crowd=("a", "b")), 3: name(3)}
+    out = {o.company_id: o for o in B.decide(names, [], {})}
+    assert [out[i].action for i in (1, 2, 3)] == ["NEW", "WATCH", "NEW"]
+    assert "One warning" in out[1].reasons[1] and "the other agents warn" in out[2].reasons[0]
+
+
+def test_a_foreign_agent_reads_its_own_prices():
+    from ideation.swarm.world import one
+
+    up = np.exp(np.linspace(0, 1, 300))
+    assert one(up, np.ones(300))["stance"] == "rising"
+    assert one(up[::-1], np.ones(300))["stance"] == "falling"
+    assert one(up[:30], np.ones(30))["stance"] == "no view"

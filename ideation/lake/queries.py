@@ -587,15 +587,6 @@ AGENT_EVENTS = NamedQuery(
     doc="Result dates around today (past ones carry a reported EPS).",
 )
 
-AGENT_VENDOR = NamedQuery(
-    "agent_vendor",
-    "select distinct on (company_id) company_id, as_of, target_mean_price::float8, target_high_price::float8,"
-    " target_low_price::float8, recommendation_key, num_analyst_opinions, forward_pe::float8"
-    " from equity.yf_snapshot where company_id = any(%(ids)s) order by company_id, as_of desc",
-    sources=("equity.yf_snapshot",),
-    doc="Vendor analyst consensus: live, unvalidated context only.",
-)
-
 AGENT_ANNOUNCEMENTS = NamedQuery(
     "agent_announcements",
     "select company_id, title, period_label, url, source from equity.document_link"
@@ -786,4 +777,93 @@ AGENT_FUND_HOLDERS = NamedQuery(
     " where s.category = 'dii' and s.frequency = 'Q' and s.period_end >= %(since)s and s.pct > 0",
     sources=("equity.shareholding_holder", "equity.holder"),
     doc="Domestic institutions with 1% or more, by quarter; agents/funds.py tells mutual fund schemes from the rest.",
+)
+
+# analyst estimates, insiders, named holders, fund portfolios, futures and options (agents/positioning.py)
+AGENT_ESTIMATES = NamedQuery(
+    "agent_estimates",
+    """
+    with newest as (
+      select i.company_id, x.d0 from unnest(%(ids)s::int[]) i(company_id) cross join lateral (
+        select max(e.as_of) as d0 from equity.analyst_estimate e where e.company_id = i.company_id
+          and e.estimate_type = 'eps' and e.field = 'avg' and e.as_of between %(since)s and %(today)s) x
+      where x.d0 is not null),
+    days as (
+      select company_id, d0 as as_of, 0 as ago from newest
+      union all
+      select n.company_id, x.as_of, t.ago from newest n cross join (values (30), (60)) t(ago) cross join lateral (
+        select e.as_of from equity.analyst_estimate e where e.company_id = n.company_id and e.estimate_type = 'eps'
+          and e.period = '0y' and e.field = 'avg' and e.as_of between n.d0 - t.ago - 12 and n.d0 - t.ago + 12
+        order by abs(e.as_of - (n.d0 - t.ago)) limit 1) x)
+    select e.company_id, d.ago, e.as_of, e.estimate_type, e.period, e.field, e.value::float8 as value
+    from days d join equity.analyst_estimate e on e.company_id = d.company_id and e.as_of = d.as_of
+    where e.estimate_type in ('eps', 'eps_trend', 'eps_revisions', 'recommendation', 'price_target')
+      and (d.ago = 0 or e.estimate_type = 'eps') and e.period in ('0y', '+1y', 'current', '0m', '-1m', '-2m', '-3m')
+    """,
+    sources=("equity.analyst_estimate",),
+    doc="Newest analyst snapshot per company up to a day, and the EPS rows of the snapshots nearest 30 and 60 days"
+    " before it (within 12 days). Primary-key range reads; about 120 rows per company.",
+)
+
+AGENT_INSIDERS = NamedQuery(
+    "agent_insiders",
+    """
+    select i.company_id, i.start_date, i.insider, i.position, i.text, i.shares::float8 as shares,
+      i.value::float8 as value, p.close::float8 as close, v.volume::float8 as volume
+    from equity.insider_transaction i join equity.company c on c.company_id = i.company_id
+    left join lateral (select b.close from equity.nse_bhav_full b where b.symbol = c.nse_symbol
+      and b.series in ('EQ', 'BE') and b.date between i.start_date - 10 and i.start_date
+      order by b.date desc limit 1) p on true
+    left join lateral (select sum(b.ttl_trd_qnty) as volume from equity.nse_bhav_full b where b.symbol = c.nse_symbol
+      and b.series in ('EQ', 'BE') and b.date between i.start_date - 7 and i.start_date + 14) v on true
+    where i.company_id = any(%(ids)s) and i.start_date between %(since)s and %(until)s
+    order by i.company_id, i.start_date desc, i.insider, i.shares
+    """,
+    sources=("equity.insider_transaction", "equity.company", "equity.nse_bhav_full"),
+    doc="Reported insider transactions with the raw NSE close of the day and the volume around it.",
+    arrow_types={"insider": pa.string(), "position": pa.string(), "text": pa.string()},
+)
+
+AGENT_HOLDERS = NamedQuery(
+    "agent_holders",
+    "select s.company_id, s.category, s.holder_id, h.name, s.period_end, s.pct::float8 as pct"
+    " from equity.shareholding_holder s join equity.holder h on h.holder_id = s.holder_id"
+    " where s.company_id = any(%(ids)s) and s.frequency = 'Q' and s.period_end between %(since)s and %(until)s"
+    " order by s.company_id, s.period_end, s.holder_id, s.category",
+    sources=("equity.shareholding_holder", "equity.holder"),
+    doc="Named holders in recent filings (primary key starts with company_id).",
+)
+
+AGENT_FUNDS = NamedQuery(
+    "agent_funds",
+    "select company_id, month, amc, scheme, qty::float8 as qty, market_value::float8 as value"
+    " from equity.mf_holding where company_id = any(%(ids)s) and month between %(since)s and %(until)s",
+    sources=("equity.mf_holding",),
+    doc="Equity positions in the collected fund portfolios (a few hundred company rows in all).",
+    arrow_types={"amc": pa.string(), "scheme": pa.string()},
+)
+
+AGENT_FUND_HOUSES = NamedQuery(
+    "agent_fund_houses",
+    "select distinct amc from equity.mf_holding order by 1",
+    sources=("equity.mf_holding",),
+    doc="Fund houses whose portfolios are collected. Small table.",
+)
+
+AGENT_FUTURES = NamedQuery(
+    "agent_futures",
+    "select symbol, date, instrument, expiry, option_type, oi::float8 as oi, close::float8 as close"
+    " from equity.fo_bhav where symbol = any(%(symbols)s) and date between %(since)s and %(until)s"
+    " and instrument in ('STF', 'STO') order by symbol, date, instrument, expiry, option_type",
+    sources=("equity.fo_bhav",),
+    doc="Stock futures, and option totals per expiry, of recent weeks (index symbol, date; ~270 rows per symbol).",
+    arrow_types={"option_type": pa.string()},
+)
+
+AGENT_SPOT = NamedQuery(
+    "agent_spot",
+    "select symbol, date, close::float8 as close from equity.nse_bhav_full"
+    " where symbol = any(%(symbols)s) and series in ('EQ', 'BE') and date between %(since)s and %(until)s",
+    sources=("equity.nse_bhav_full",),
+    doc="Raw closes of recent weeks, to set beside futures prices.",
 )

@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from ideation.agents.funds import is_scheme
+from ideation.agents.funds import is_scheme, small_cap_house
 from ideation.agents.stops import HIGH, LOW, SINCE, TIGHT, WIDE, distance, level
 from ideation.swarm import book as B
 from ideation.swarm import look as L
@@ -16,8 +16,8 @@ def view(**kw):
     return View(**({"rank": {"1Y": 0.5, "3M": 0.95}, "verdict": "mixed", "close": 100.0, "stop": 85.0} | kw))
 
 
-def name(i=1, rank=0.95, size=0, group="g", away=0.15, schemes=2, above50=True, **kw):
-    return B.Name(i, f"S{i:03d}", rank, size, group, away, view(**kw), above50, schemes)
+def name(i=1, rank=0.95, size=0, group="g", away=0.15, schemes=2, above50=True, houses=2, cyclical=False, **kw):
+    return B.Name(i, f"S{i:03d}", rank, size, group, away, view(**kw), above50, schemes, houses, cyclical)
 
 
 def held(i=1, weight=0.04, gain=0.0, rested=True, verdict="mixed"):
@@ -98,16 +98,22 @@ def test_book_keeps_its_limits():
     names = {i: name(i, rank=1 - i / 1000, size=i % 3, group=f"g{i % 5}") for i in range(1, 100)}
     out = [o for o in B.decide(names, [], {}) if o.action == "NEW"]
     assert len(out) == B.NAMES
-    assert np.bincount([names[o.company_id].size for o in out]).tolist() == [9, 8, 8]
+    assert np.bincount([names[o.company_id].size for o in out]).tolist() == list(B.MIX)
     assert max(pd.Series([names[o.company_id].group for o in out]).value_counts()) <= B.PER_INDUSTRY
     assert sum(o.target for o in out) <= 1 + 1e-9 and max(o.target for o in out) <= B.CAP
 
 
 def test_no_micro_caps_and_small_caps_only_with_a_mutual_fund():
-    names = {1: name(1, size=3), 2: name(2, size=2, schemes=0), 3: name(3, size=2, schemes=1)}
+    names = {1: name(1, size=3), 2: name(2, size=0, schemes=0), 3: name(3, size=2, houses=2), 4: name(4, size=2, houses=1), 5: name(5, size=2, cyclical=True), 6: name(6, size=0, cyclical=True, houses=0)}
     out = {o.company_id: o for o in B.decide(names, [], {})}
-    assert 1 not in out and out[3].action == "NEW"
-    assert out[2].action == "WATCH" and "mutual fund" in out[2].reasons[0]
+    assert 1 not in out and out[3].action == out[6].action == "NEW"
+    assert [out[i].action for i in (2, 4, 5)] == ["WATCH"] * 3
+    assert "mutual fund" in out[2].reasons[0] and "2 are needed" in out[4].reasons[0] and "cyclical" in out[5].reasons[0]
+
+
+def test_places_small_companies_cannot_fill_go_to_large_ones():
+    names = {i: name(i, rank=1 - i / 1000, size=0, group=f"g{i % 9}") for i in range(1, 60)}
+    assert sum(o.action == "NEW" for o in B.decide(names, [], {})) == B.NAMES
 
 
 def test_what_was_sold_waits():
@@ -137,3 +143,10 @@ def test_headlines(title, kind):
 def test_wake_order_keeps_holdings_first_and_the_limit():
     e = [L.Event(5, "move", ""), L.Event(6, "problem", ""), L.Event(7, "announcement", ""), L.Event(8, "results", "")]
     assert L.to_wake(e, {1, 2}, 4) == [1, 2, 6, 8]
+
+
+def test_small_cap_schemes_are_counted_by_house():
+    assert small_cap_house("Hdfc Small Cap Fund") == "hdfc"
+    assert small_cap_house("Axis Mutual Fund Trustee Ltd A/C Axis Mutual Fund A/C Axis Small Cap Fund") == "axis"
+    assert small_cap_house("Uti Value Fund, Uti Small Cap Fund, Uti Elss Tax Saver Fund") == "uti"
+    assert small_cap_house("Bandhan Nifty Small Cap 250 Index Fund") == small_cap_house("Kotak Midcap Fund") == ""

@@ -73,3 +73,22 @@ What the run does show, books on the shipped 3M score only (2,160 books, benchma
 | Stop | 10-20% under cost | costs about 0.6 points a year; kept as insurance at the owner's request |
 
 Untested, and labelled so wherever they act: looking every day, the evidence checklist, headlines, adding and trimming.
+
+---
+
+# Second round (written before it was run)
+
+The owner's rules since the first round: most of the book in large companies; small ones only outside cyclical industries;
+nothing the agents warn against. Fund ownership by name is on file only from December 2023, too short to test.
+
+**Fixed:** shipped score, 25 names, leaves below 0.70, enters above 0.75, sizes by volatility, one industry group at most 25%,
+volatility stop, unfilled small and mid places go to large companies. Same months, costs, benchmark and block bootstrap.
+
+**Grid: 54 books.** Mix 13/7/5, 9/8/8 or 18/4/3 places · cyclical small companies allowed or not · a purchase is refused when
+fewer than 0 / 35 / 50% of the industry group's shares are above their 200-day average (the group warns) · or fewer than
+0 / 30 / 40% of all shares are (the market warns).
+
+**Judged on** the same four tests, counting all 10,971 books, trials and rules so far, plus the return in each third of the
+period: a setting is called steady only if its sign against the alternative is the same in all three. A warning rule is kept
+if it does not cost more than one point a year, because the owner asked for it; it is called an improvement only if it is
+steady and significant. This is the last round on these months: more rounds on the same data would find luck.

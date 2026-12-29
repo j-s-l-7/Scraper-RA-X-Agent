@@ -430,22 +430,6 @@ def events(c: Company) -> Section:
         if len(split):
             x = split.sort_values("ex_date").iloc[-1]
             s.add("split", "Last split or bonus", x["ex_date"], "date", None, "corporate actions")
-    v = c.rows("vendor")
-    if len(v) and pd.notna(v["target_mean_price"].iloc[0]) and (v["num_analyst_opinions"].iloc[0] or 0) >= 3:
-        x, close = v.iloc[0], float(c.row["close"])
-        src = "Yahoo Finance analyst consensus"
-        s.add("analysts", "Analysts covering", x["num_analyst_opinions"], "n", x["as_of"], src)
-        s.add("target", "Average analyst target", x["target_mean_price"], "inr", x["as_of"], src)
-        s.add(
-            "target_gap",
-            "Average target against the price",
-            100 * (x["target_mean_price"] / close - 1),
-            "%+",
-            x["as_of"],
-            src,
-        )
-        s.say("{ev.analysts} analysts have an average target of {ev.target}, {ev.target_gap} from the price. Shown for "
-              "context only: such targets are optimistic on average.")  # fmt: skip
     return s
 
 

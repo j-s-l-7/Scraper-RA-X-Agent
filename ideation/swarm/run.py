@@ -30,9 +30,9 @@ from ideation.weekly import policy as P
 from ideation.weekly.run import WeeklyError, call, issued_on
 
 STEPS = ((("snapshot", "--full"),), (("text", "extract", "--workers", "2"), ("text", "annual")), (("predict",),))
-WAKE = 250
-"""full studies an evening, holdings and candidates included"""
-CANDIDATES = 60
+WAKE = 5000
+"""full studies an evening: more than there are companies, so every one is studied. Lower it on a slow machine: holdings,
+candidates and names with news then come first."""
 KEEP_SNAPSHOTS = 7
 ABROAD = Path(os.environ.get("IDEATION_GLOBAL_DIR", Path.home() / "Desktop/Dissertation/dissertation/data/curated/equity"))
 
@@ -67,7 +67,7 @@ def thesis_of(d: Any) -> dict[str, Any]:
     from ideation.agents.thesis import line_of, scored
 
     lines = lambda kind: [d.render(line_of(c)) for c in d.checks(kind) if scored(c)][:5]  # noqa: E731
-    says = [d.render(s) for s in d.sections["thesis"].sentences] if "thesis" in d.sections else []
+    says = [t for s in d.sections["thesis"].lines if (t := d.render(s))] if "thesis" in d.sections else []
     return {"verdict": d.get("thesis.verdict"), "score": d.get("thesis.score"), "for": lines("good"), "against": lines("bad"),
             "breaks": [s for s in says if s.startswith(("Leave if", "The trend", "At the next results"))]}  # fmt: skip
 
@@ -205,10 +205,9 @@ def daily_cmd(
             with LakeReader.from_settings(settings, LakeMode.LIVE).session() as ses:
                 news = ses.copy_arrow(Q.AGENT_ANNOUNCEMENTS, {"ids": [int(i) for i in table.index], "since": since}).to_pandas()
                 holders = ses.copy_arrow(Q.AGENT_FUND_HOLDERS, {"since": day - timedelta(days=200)}).to_pandas()
-            funds = schemes(holders).sort_values("period_end").groupby("company_id").tail(1)
-            funds = funds[funds["period_end"] >= funds["period_end"].max() - timedelta(days=200)].set_index("company_id")["schemes"].astype(int).to_dict()
+            funds = schemes(holders)
             events = [*L.price_events(base.prices, table), *L.news_events(news, table["symbol"].to_dict()), *L.report_events(table, before)]
-            must = {p.company_id for p in held} | {o.company_id for o in calls} | {int(i) for i in pool["rank"].nlargest(CANDIDATES).index}
+            must = {p.company_id for p in held} | {o.company_id for o in calls} | {int(i) for i in pool.index[pool["rank"] >= B.ENTER]}
             want = L.to_wake([e for e in events if e.company_id in table.index], must & set(table.index), wake)
             fresh = [int(i) for i in table.index[~table.index.isin([*known, *want])]][: max(0, wake - len(want))]
             say(f"{len(table)} companies looked at, {len(events)} events; full study of {len(want)} with news or in play and {len(fresh)} never studied")
@@ -230,7 +229,7 @@ def daily_cmd(
                 names[p.company_id] = _name(base, pool, p.company_id, view, funds)
                 rest = int((base.prices.sessions > pd.Timestamp(busy[p.company_id])).sum()) >= B.REST
                 mine.append(B.Held(p.company_id, p.symbol, o.issued, p.value / worth, p.close / p.cost - 1, r["levels"], rest))
-            for i in [int(i) for i in pool["rank"].nlargest(CANDIDATES).index]:
+            for i in [int(i) for i in pool.index[pool["rank"] >= B.ENTER]]:
                 if i not in names:
                     names[i] = _name(base, pool, i, build.view_of(base, i, ranks, pages.get(i), None, sold=sold.get(i, "")), funds)
             orders = B.decide(names, mine, low_days(conn, table, day))
@@ -264,10 +263,13 @@ def daily_cmd(
     say(f"done: {out}")
 
 
-def _name(base: Any, pool: pd.DataFrame, i: int, view: P.View, funds: dict[int, int]) -> B.Name:
+def _name(base: Any, pool: pd.DataFrame, i: int, view: P.View, funds: pd.DataFrame) -> B.Name:
     r = pool.loc[i]
     size = 3 if pd.isna(r["size"]) else int(r["size"])
-    return B.Name(i, str(base.table.at[i, "symbol"]), None if pd.isna(r["rank"]) else float(r["rank"]), size, str(r["group"]), distance(base.prices.of(i)), view, bool(base.table.at[i, "sma50_gap"] > 0), funds.get(i, 0))
+    t = base.table.loc[i]
+    f = funds.loc[i] if i in funds.index else None
+    return B.Name(i, str(base.table.at[i, "symbol"]), None if pd.isna(r["rank"]) else float(r["rank"]), size, str(r["group"]), distance(base.prices.of(i)), view, bool(base.table.at[i, "sma50_gap"] > 0),
+                  int(f["schemes"]) if f is not None else 0, int(f["small"]) if f is not None else 0, bool({t["industry_group"], t["industry"]} & B.CYCLICAL))  # fmt: skip
 
 
 def _other_exits(base: Any, calls: list[P.Open], ranks: Any, pages: dict[int, Any], market: pd.Series, first: dict[int, str], covered: set[tuple[int, str]]) -> list[P.Decision]:

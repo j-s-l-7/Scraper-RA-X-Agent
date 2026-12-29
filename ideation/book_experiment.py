@@ -171,3 +171,45 @@ def book_cmd(snap: str = "20261105-e33e7986", workers: int = 4) -> None:
     typer.echo(table.sort_values("excess", ascending=False).head(12).round(3).to_string(index=False))
     typer.echo(table[["cagr", "excess", "first", "second", "fall", "sharpe", "p_best"]].describe().round(2).to_string())
     typer.echo(pd.DataFrame(effects).round(3).to_string(index=False))
+
+
+def round_two_cmd(snap: str = "20261105-e33e7986") -> None:
+    """The second round of the plan: 54 books, one run."""
+    import warnings
+
+    from ideation.config import get_settings
+    from ideation.db.writer import Writer
+    from ideation.portfolio import grid2 as G2
+    from ideation.swarm.book import CYCLICAL
+    from ideation.trials.registry import TrialSpec, register
+
+    warnings.filterwarnings("ignore")
+    settings, books = get_settings(), G2.books()
+    with Writer.from_settings(settings).connect() as conn:
+        cfg = [{"id": f"BOOK2_{i:02d}", "experiment": "docs/plan/10_BOOK_EXPERIMENT.md, second round", **asdict(b), "places": list(b.places)} for i, b in enumerate(books)]
+        register(conn, [TrialSpec("book-daily-2", i, c["id"], "3M", "month_end", c) for i, c in enumerate(cfg)])
+        months, bench, days, cost = load(settings, conn, snap)
+    cyc = [np.isin(m.group, list(CYCLICAL)) for m in months]
+    ret = np.stack([G2.run(b, months, cyc, cost) for b in books])
+    k, idx = len(bench), G.draws(len(bench))
+    third = k // 3
+    ex = ret - bench
+    d = pd.DataFrame([asdict(b) for b in books])
+    d["cagr"], d["excess"] = 100 * (np.prod(1 + ret, axis=1) ** (12 / k) - 1), 1200 * ex.mean(axis=1)
+    for i in range(3):
+        d[f"third{i + 1}"] = 1200 * ex[:, i * third : (i + 1) * third if i < 2 else k].mean(axis=1)
+    d["fall"], d["vol"] = [100 * G.fall(r) for r in ret], 100 * ret.std(axis=1, ddof=1) * np.sqrt(12)
+    d["p"] = [min(1.0, 2 * max((e[idx].mean(axis=1) <= 0).mean(), 1 / len(idx))) for e in ex]
+    d["p_all"] = (d["p"] * 10_971).clip(upper=1)
+    typer.echo(f"benchmark {100 * (np.prod(1 + bench) ** (12 / k) - 1):.1f}% a year, worst fall {100 * G.fall(bench):.1f}%, {days[0]} to {days[-1]}")
+    typer.echo(d.round(3).to_string(index=False))
+    for c in ("places", "cyclical", "group", "market"):
+        typer.echo(d.groupby(d[c].astype(str))[["cagr", "excess", "third1", "third2", "third3", "fall", "vol"]].mean().round(2).to_string())
+        base = ret[(d[c].astype(str) == str(G2.GRID[c][0])).to_numpy()].mean(axis=0)
+        for v in G2.GRID[c][1:]:
+            x = ret[(d[c].astype(str) == str(v)).to_numpy()].mean(axis=0) - base
+            m = 1200 * x[idx].mean(axis=1)
+            typer.echo(f"  {c} {v} against {G2.GRID[c][0]}: {1200 * x.mean():+.2f} a year, 90% {np.quantile(m, 0.05):+.2f} to {np.quantile(m, 0.95):+.2f}; thirds {[round(1200 * x[i * third:(i + 1) * third if i < 2 else k].mean(), 2) for i in range(3)]}")
+    out = settings.data_dir / "reports" / "experiments" / "book"
+    d.assign(places=d["places"].astype(str)).to_parquet(out / "round2.parquet")
+    np.savez_compressed(out / "round2.npz", ret=ret, bench=bench, days=np.array(days))

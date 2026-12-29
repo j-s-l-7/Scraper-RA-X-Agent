@@ -109,7 +109,6 @@ def load_context(ses: Any, settings: Any, base: Base, ids: list[int], today: dat
     f["own"] = get(Q.AGENT_SHAREHOLDING, ids=ids, since=a - timedelta(days=3 * 366))
     f["actions"] = get(Q.AGENT_ACTIONS, ids=ids, since=a - timedelta(days=5 * 366))
     f["events"] = get(Q.AGENT_EVENTS, ids=ids, since=a - timedelta(days=2 * 366))
-    f["vendor"] = get(Q.AGENT_VENDOR, ids=ids)
     f["announcements"] = get(Q.AGENT_ANNOUNCEMENTS, ids=ids, since=(a - timedelta(days=2 * 366)).isoformat())
     f["ratings"] = get(Q.AGENT_RATINGS, ids=ids)
     from ideation.agents.relative import nearest  # needs Company, which is defined below
@@ -119,9 +118,20 @@ def load_context(ses: Any, settings: Any, base: Base, ids: list[int], today: dat
     f["gaps"] = get(Q.AGENT_GAPS, ids=ids)
     f["rotation"] = get(Q.AGENT_ROTATION)
     f["ideas"] = get(Q.AGENT_IDEAS)
-    deals = get(Q.AGENT_DEALS, symbols=symbols, since=a - timedelta(days=183))
     by_symbol = {s: i for i, s in zip(ids, symbols, strict=True)}
+    deals = get(Q.AGENT_DEALS, symbols=symbols, since=a - timedelta(days=183))
     f["deals"] = deals.assign(company_id=deals["symbol"].map(by_symbol))
+    until = max(a, today)
+    f["estimates"] = get(Q.AGENT_ESTIMATES, ids=ids, today=today, since=today - timedelta(days=45))
+    f["insiders"] = get(Q.AGENT_INSIDERS, ids=ids, since=a - timedelta(days=365), until=a)
+    # filings are dated by their quarter end, and a few for the running quarter are already in
+    quarter_end = date(today.year + (today.month > 9), (today.month + 2) // 3 * 3 % 12 + 1, 1) - timedelta(days=1)
+    f["holders"] = get(Q.AGENT_HOLDERS, ids=ids, since=a - timedelta(days=300), until=quarter_end)
+    f["funds"] = get(Q.AGENT_FUNDS, ids=ids, since=a - timedelta(days=200), until=until)
+    f["fund_houses"] = get(Q.AGENT_FUND_HOUSES)
+    for key, q in (("futures", Q.AGENT_FUTURES), ("spot", Q.AGENT_SPOT)):
+        x = get(q, symbols=symbols, since=a - timedelta(days=50), until=a)
+        f[key] = x.assign(company_id=x["symbol"].map(by_symbol))
     run = get(Q.AGENT_PREDICT_RUN)
     if len(run):
         c.predict_run = run.iloc[0].to_dict()

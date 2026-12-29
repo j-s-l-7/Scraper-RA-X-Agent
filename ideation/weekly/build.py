@@ -92,7 +92,7 @@ def promoters_public_on(d: Dossier | None) -> str:
 
 def typical_share(base: Base) -> pd.Series:
     """An index of the median daily move of all companies: what the market did, whatever the largest names did."""
-    px = base.prices.frame("px")
+    px = pd.DataFrame(base.prices.px[-300:].astype(float), index=base.prices.sessions[-300:])
     return (1 + px.pct_change(fill_method=None).median(axis=1).fillna(0)).cumprod()
 
 

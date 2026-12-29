@@ -15,8 +15,19 @@ import pandas as pd
 from ideation.weekly.policy import COOL_OFF, KEEP_RANK, Open, View, exits, promoters_sold
 
 NAMES = 25
-MIX = (9, 8, 8)
-"""places for large (100 largest), mid (101-250) and small (251-500); anything smaller is a micro cap and is not bought"""
+MIX = (13, 7, 5)
+"""places for large (100 largest), mid (101-250) and small (251-500); anything smaller is a micro cap and is not bought.
+The owner's choice: most of the book in large companies. Nearest tested mix: 50/30/20. Places that small or mid companies
+cannot fill go to large ones."""
+FUND_HOUSES = 2
+"""a small company needs small cap schemes of this many fund houses among its holders"""
+CYCLICAL = {
+    "Metals & Mining", "Oil, Gas & Consumable Fuels", "Chemicals", "Construction Materials", "Construction", "Realty", "Automobile and Auto Components",
+    "Capital Goods", "Textiles", "Forest Materials", "Consumer Durables", "Transport Services", "Leisure Services", "Capital Markets", "Agricultural Food & other Products", "Diversified",
+}  # fmt: skip
+"""industry groups and industries whose profits swing with commodity prices, building, vehicle and travel demand or markets"""
+ENTER = 0.75
+"""least rank for a purchase; a holding leaves under 0.70"""
 SIZES = ("large", "mid", "small", "micro")
 PER_INDUSTRY = 6
 CAP = 0.08
@@ -59,6 +70,9 @@ class Name:
     above50: bool = True
     schemes: int = 0
     """mutual fund schemes named among the holders (1% or more)"""
+    houses: int = 0
+    """fund houses whose small cap scheme is among them"""
+    cyclical: bool = False
 
 
 @dataclass(frozen=True)
@@ -101,8 +115,12 @@ def refuse(n: Name) -> list[str]:
         out.append(f"it was sold on {v.sold} and waits {COOL_OFF} days")
     if not v.tradable:
         out.append("it is below the liquidity floor")
-    if n.size == 2 and not n.schemes:
-        out.append("it is a small company and no mutual fund scheme is named among its holders of 1% or more")
+    if not n.schemes:
+        out.append("no mutual fund scheme is named among its holders of 1% or more")
+    elif n.size == 2 and n.houses < FUND_HOUSES:
+        out.append(f"it is a small company and small cap schemes of {n.houses or 'no'} fund house{'' if n.houses == 1 else 's'} hold 1% or more; {FUND_HOUSES} are needed")
+    if n.size == 2 and n.cyclical:
+        out.append("it is a small company in a cyclical industry")
     if promoters_sold(v):
         out.append(f"promoters cut their holding by {-(v.promoter_qoq or 0):.1f} points last quarter")
     if v.verdict == "cautious":
@@ -151,26 +169,32 @@ def decide(names: dict[int, Name], held: list[Held], low_days: dict[int, int]) -
     money = 1 - sum(o.target for o in stay)
     left = NAMES - len(stay)
     mine = {h.company_id for h in held}
-    for n in sorted((n for n in names.values() if n.company_id not in mine and n.rank is not None and n.size < 3), key=lambda n: (-(n.rank or 0), n.symbol)):
-        if (n.rank or 0) < ADD_RANK - 0.10:
-            break
-        why = refuse(n)
-        if not why and left > 0:
-            if room[n.size] <= 0:
-                why = [f"the places for {SIZES[n.size]} companies are taken"]
-            elif groups.get(n.group, 0) >= PER_INDUSTRY:
-                why = [f"the book already holds {PER_INDUSTRY} in {n.group}"]
-        elif not why:
-            why = ["the book is full"]
-        where = f"Ranks above {100 * (n.rank or 0):.0f}% of the pool; {SIZES[n.size]} company, {f'{n.schemes} mutual fund schemes hold 1% or more' if n.schemes else 'no mutual fund scheme named'}; evidence {n.view.verdict}."
-        target = min(base_weight(n), money)
-        if not why and target < 0.02:
-            why = ["the book has no money left"]
-        if why:
-            out.append(Order(n.company_id, n.symbol, "WATCH", 0.0, 0.0, ("Not bought: " + "; ".join(why) + ".", where)))
-            continue
-        room[n.size] -= 1
-        groups[n.group] = groups.get(n.group, 0) + 1
-        money, left = money - target, left - 1
-        out.append(Order(n.company_id, n.symbol, "NEW", target, 0.0, (where,), {"stop_pct": round(n.away, 4), "verdict": n.view.verdict}))
-    return out
+    fresh = sorted((n for n in names.values() if n.company_id not in mine and n.rank is not None and n.rank >= ENTER and n.size < 3), key=lambda n: (-(n.rank or 0), n.symbol))
+    done: dict[int, Order] = {}
+    for spill in (False, True):
+        if spill:
+            room[0] = left
+        for n in fresh:
+            if n.company_id in done and done[n.company_id].action == "NEW":
+                continue
+            why = refuse(n)
+            if not why:
+                if left <= 0:
+                    why = ["the book is full"]
+                elif room[n.size] <= 0:
+                    why = [f"the places for {SIZES[n.size]} companies are taken"]
+                elif groups.get(n.group, 0) >= PER_INDUSTRY:
+                    why = [f"the book already holds {PER_INDUSTRY} in {n.group}"]
+            held_by = f"{n.schemes} mutual fund scheme{'' if n.schemes == 1 else 's'} with 1% or more" if n.schemes else "no mutual fund scheme named"
+            where = f"Ranks above {100 * (n.rank or 0):.0f}% of the pool; {SIZES[n.size]} company, {held_by}; evidence {n.view.verdict}."
+            target = min(base_weight(n), money)
+            if not why and target < 0.02:
+                why = ["the book has no money left"]
+            if why:
+                done[n.company_id] = Order(n.company_id, n.symbol, "WATCH", 0.0, 0.0, ("Not bought: " + "; ".join(why) + ".", where))
+                continue
+            room[n.size] -= 1
+            groups[n.group] = groups.get(n.group, 0) + 1
+            money, left = money - target, left - 1
+            done[n.company_id] = Order(n.company_id, n.symbol, "NEW", target, 0.0, (where,), {"stop_pct": round(n.away, 4), "verdict": n.view.verdict})
+    return out + sorted(done.values(), key=lambda o: o.action != "NEW")

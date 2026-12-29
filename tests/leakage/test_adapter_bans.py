@@ -17,6 +17,8 @@ BANNED_SQL = {
     "yf_snapshot": "select * from equity.yf_snapshot",
     "v_latest_snapshot": "select * from equity.v_latest_snapshot",
     "analyst_estimate": "select * from equity.analyst_estimate",
+    "insider_transaction": "select * from equity.insider_transaction",
+    "mf_holding": "select * from equity.mf_holding",
     "valuation_history": "select * from equity.valuation_history",
     "dq_company_score": "select * from equity.dq_company_score",
     "dq_daily": "select * from equity.dq_daily",
@@ -109,7 +111,10 @@ def test_every_named_query_is_backtest_safe_or_live_tooling() -> None:
         "agent_news",
         "agent_snapshots",
         "agent_valuation",
-        "agent_vendor",
+        "agent_estimates",
+        "agent_funds",
+        "agent_fund_houses",
+        "agent_insiders",
         "market_fpi_daily",
     }
     snapshot_only = {"earnings_vendor_full"}

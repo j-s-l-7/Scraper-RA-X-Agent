@@ -26,8 +26,23 @@ def is_scheme(name: str) -> bool:
     return bool(_FUND.search(name)) and not _NOT.search(name)
 
 
+_SMALL = re.compile(r"small\s*-?\s*cap", re.I)
+_PASSIVE = re.compile(r"\bindex\b|nifty|\betf\b|\bbse\b", re.I)
+
+
+def small_cap_house(name: str) -> str:
+    """The fund house, when the name is (or lists) an actively run small cap scheme; else nothing."""
+    if not is_scheme(name) or not any(_SMALL.search(x) and not _PASSIVE.search(x) for x in re.split(r"[,&;]| and ", name)):
+        return ""
+    m = re.search(rf"\b({_HOUSES})\b", name, re.I)
+    return m[1].lower() if m else ""
+
+
 def schemes(holders: pd.DataFrame) -> pd.DataFrame:
-    """Per company and quarter: how many schemes are named and what they hold together."""
-    ok = {n: is_scheme(n) for n in holders["name"].unique()}
-    h = holders[holders["name"].map(ok)]
-    return h.groupby(["company_id", "period_end"])["pct"].agg(["size", "sum"]).rename(columns={"size": "schemes", "sum": "pct"}).reset_index()
+    """Per company, from its newest shareholding pattern: ``schemes`` named, their joint holding ``pct``, and
+    ``small``, the number of fund houses whose small cap scheme is among them."""
+    newest = holders[holders["period_end"] == holders.groupby("company_id")["period_end"].transform("max")]
+    ok = {n: is_scheme(n) for n in newest["name"].unique()}
+    h = newest[newest["name"].map(ok)]
+    house = h["name"].map({n: small_cap_house(n) or None for n in h["name"].unique()})
+    return h.assign(house=house).groupby("company_id").agg(schemes=("name", "nunique"), pct=("pct", "sum"), small=("house", "nunique"))

@@ -92,21 +92,21 @@ def choose(b: Book, m: Month, held: set[int]) -> np.ndarray:
     return np.array(out, int)
 
 
-def run(b: Book, months: list[Month], cost: float) -> np.ndarray:
+def run(b: Book, months: list[Month], cost: float, pick: Any = None) -> np.ndarray:
     """Net return of every month. ``cost`` is charged on each rupee bought or sold."""
     out = np.zeros(len(months))
     w: dict[int, float] = {}
     entry: dict[int, tuple[float, float]] = {}
     for t, m in enumerate(months):
-        pick = choose(b, m, set(w))
-        ids = m.ids[pick]
-        raw = 1 / np.clip(m.vol[pick], 0.1, None) if b.sizing == "invvol" else np.ones(len(pick))
-        size = raw / raw.sum() * min(1.0, len(pick) / b.names) if len(pick) else raw
+        chosen = (pick or choose)(b, m, set(w))
+        ids = m.ids[chosen]
+        raw = 1 / np.clip(m.vol[chosen], 0.1, None) if b.sizing == "invvol" else np.ones(len(chosen))
+        size = raw / raw.sum() * min(1.0, len(chosen) / b.names) if len(chosen) else raw
         new = {int(i): float(x) for i, x in zip(ids, size, strict=True)}
         paid = cost * sum(abs(new.get(i, 0) - w.get(i, 0)) for i in {*new, *w})
         cash = 1 - sum(new.values())
         px = m.path[:, ids]
-        entry = {int(i): entry.get(int(i), (float(px[0, k]), float(m.dist[pick[k]]))) for k, i in enumerate(ids)}
+        entry = {int(i): entry.get(int(i), (float(px[0, k]), float(m.dist[chosen[k]]))) for k, i in enumerate(ids)}
         rel = px / px[0]
         n = len(rel)
         end = rel[-1].copy()

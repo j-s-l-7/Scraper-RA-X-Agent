@@ -22,6 +22,8 @@ EXPECTED_TABLES = {
     "oos_prediction", "rank_calibration", "outcome",
     # expert signals (04): migrations 060-064
     "expert_call", "expert_call_symbol", "expert_extraction_cache", "expert_signal_ledger",
+    # recommendation ledger (P9): migration 070
+    "recommendation", "recommendation_mark",
 }  # fmt: skip
 
 

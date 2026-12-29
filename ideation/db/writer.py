@@ -11,6 +11,7 @@ catches mistakes in our own code before they reach the server. It is default-den
 
 Comments are stripped by a quote-aware scanner. String and dollar-quoted bodies are kept, so a function body that
 writes elsewhere is caught too.
+A trigger's ``execute function ideation.<name>`` clause is allowed: it is how an append-only table is enforced.
 """
 
 from __future__ import annotations
@@ -94,7 +95,7 @@ _TARGET_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
         rf"\binto (?:temp(?:orary)? |unlogged |table )*{_REL}",  # insert into / merge into / select … into
         rf"(?<!\bdo )(?<!\bfor )(?<!\bkey )\bupdate (?:only )?{_REL}(?: (?:as )?{_ID})? set\b",
         rf"\bdelete from (?:only )?{_REL}",
-        rf"\btruncate (?:table )?(?:only )?{_REL}",
+        rf"\btruncate (?:table )?(?:only )?(?!on\b|or\b){_REL}",
         rf"\bcopy {_REL} ?(?:\([^)]*\) ?)?from\b",
         rf"\bcreate (?:or replace )?(?:(?:global|local) )?(?:temp(?:orary)? |unlogged |recursive )?"
         rf"(?:materialized )?(?:table|view|sequence|type|domain|function|procedure|aggregate) {_IFX}{_REL}",
@@ -115,7 +116,7 @@ _TARGET_PATTERNS: tuple[re.Pattern[str], ...] = tuple(
 )
 # Statements whose argument list may hold several relations.
 _MULTI_TARGET = re.compile(
-    rf"\b(?:truncate|drop (?:table|view|sequence|materialized view)) (?:table )?{_IFX}(?P<list>[^;]+)"
+    rf"\b(?:truncate|drop (?:table|view|sequence|materialized view)) (?:table )?{_IFX}(?!on\b|or\b)(?P<list>[^;]+)"
 )
 
 _SCHEMA_DDL = re.compile(rf"\b(?:create|alter) schema {_IFX}(?:(?P<name>{_ID}))")
@@ -130,7 +131,7 @@ _FORBIDDEN: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
         ("ownership changes", r"\breassign owned\b|\bdrop owned\b|\bowner to\b"),
         ("DROP SCHEMA/DATABASE", r"\bdrop (?:schema|database)\b"),
         ("DO block", r"(?:^|;) ?do\b"),
-        ("dynamic SQL", r"\bexecute\b"),
+        ("dynamic SQL", r"\bexecute\b(?! (?:function|procedure) ideation\.)"),
         ("server-side program", r"\bprogram\b"),
         ("extensions", r"\b(?:create|alter|drop) extension\b"),
         ("security definer", r"\bsecurity definer\b"),

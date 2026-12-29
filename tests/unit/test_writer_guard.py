@@ -145,3 +145,38 @@ def test_strip_comments_respects_quotes() -> None:
 def test_every_migration_passes_the_guard(migration) -> None:
     guard(migration.sql)
     assert all(t.startswith("ideation.") for t in write_targets(migration.sql))
+
+
+_TRIGGER = "create or replace trigger t before {event} on {table} for each {level} execute function {fn}()"
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        _TRIGGER.format(event="update or delete", table="ideation.a", level="row", fn="ideation.f"),
+        _TRIGGER.format(event="truncate", table="ideation.a", level="statement", fn="ideation.f"),
+        _TRIGGER.format(event="truncate or delete", table="ideation.a", level="statement", fn="ideation.f"),
+    ],
+)
+def test_append_only_triggers_are_allowed(sql: str) -> None:
+    assert guard(sql) == sql
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "execute 'x'",
+        "execute format('delete from %I', 't')",
+        "prepare p as insert into equity.company values (1); execute p",
+        _TRIGGER.format(event="delete", table="ideation.a", level="row", fn="public.f"),
+        _TRIGGER.format(event="delete", table="ideation.a", level="row", fn="equity.f"),
+        _TRIGGER.format(event="delete", table="equity.t", level="row", fn="ideation.f"),
+        _TRIGGER.format(event="truncate", table="equity.t", level="statement", fn="ideation.f"),
+        "create function ideation.f() returns void language plpgsql as $$ begin execute 'x'; end $$",
+        "truncate equity.t",
+        "truncate table ideation.a, equity.b",
+    ],
+)
+def test_trigger_allowance_opens_nothing_else(sql: str) -> None:
+    with pytest.raises(WriteGuardError):
+        guard(sql)

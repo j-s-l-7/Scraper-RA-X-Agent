@@ -2235,3 +2235,24 @@ pages. `insider_transaction` and `mf_holding` are on the backtest ban list.
 - Not tested on past data: daily timing, evidence checks, adding, trimming, the mutual fund rule and the two-warning rule.
 - API: `/api/daily`, `/api/agents`, `/api/agent/{id}`, `/api/trades`.
 - Auditor warnings no longer fire on a joint venture's going-concern note, a committee's duties, or a denial (`claims-3`).
+
+## Management's record of keeping its promises (branch `p8-delivery`)
+
+Date 2026-12-30. No migration, training, lake write or language model. In the research pages only: `thesis.scored()` still ignores `filings.*` checks other than the audit ones.
+
+### Built
+- `claims/when.py` (spoken dates as spans), `promises.py` (dated commissioning, completion and debt-free promises, and what later calls, presentations and exchange headlines say of them), `figures.py` (numeric targets against reported results), `record.py` (scorecard, tables, check `filings.promises_kept`, weight 3, replaces `guidance_missed`), `storyline.py` (topics and names that faded), `backfill.py`.
+- Up to 12 calls and 12 presentations within 40 months, rules only. Results are cached per document under `record.VERSION`; bump it when a rule changes. Other extractions are cached under `section.EXTRACT_VERSION` (now `claims-4`).
+- `ideation text promises [SYMBOLS] [--limit 40] [--workers 2]` warms the cache.
+
+### Measured (read by hand against the source sentences by the author of the rules; one reader)
+| Set | Promises right | Results of dated promises right | Results of numeric targets right |
+|---|---|---|---|
+| Rounds 2-3 (58 companies; rules changed afterwards) | round 3 only: 77 of 92 | round 3 only: 6 of 7 | 23 of 26 |
+| Final (36 companies not seen before, rules frozen) | **82 of 93 (88%)** | **6 of 6** | **14 of 17 (82%)** |
+
+- Final by type: commissioning 53 of 58, completion 21 of 24, debt-free 3 of 4, launches 4 of 6, corporate actions 1 of 1. Launches (11 of 15 over both rounds) and corporate actions (too few) were then removed.
+- After the final reading: a conditional sentence, "25% plus" tax rates, a revenue target under last year's, "last quarter of this calendar year", one promise counted twice, and silence contradicted by a presentation table were fixed. Those fixes have unit tests and no fresh measurement.
+- Silence was wrong in 2 of 6 cases checked by text search before the last of these fixes.
+- **Few companies can be judged**: 2 of 94 held-out companies reached the minimum of 4 known results. Most dated promises end as "mentioned, result not stated".
+- First build 1.5-6 s per company, from cache about 0.1 s. Backfill of 30 companies with 2 workers: 61.5 s.

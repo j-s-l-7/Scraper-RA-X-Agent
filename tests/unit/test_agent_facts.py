@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
 from ideation.agents.facts import Dossier, Fact, Section, UnknownFactError, fmt, group_indian, render
+from ideation.text.reader import read_numbered_pages, read_pages
 
 
 def dossier(symbol: str, pe: float) -> Dossier:
@@ -94,3 +97,13 @@ def test_json_is_strict() -> None:
     d = dossier("TCS", 19.0)
     d.meta["x"] = float("nan")
     json.dumps(d.to_json(), allow_nan=False)
+
+
+def test_numbered_pages_keep_the_pdf_page_when_pages_are_missing(tmp_path: Path) -> None:
+    folder = tmp_path / "data" / "documents" / "ACME" / "concall_ppt"
+    folder.mkdir(parents=True)
+    with gzip.open(folder / "x.jsonl.gz", "wt") as fh:
+        fh.write('{"page": 11, "text": "eleven"}\n{"page": 1, "text": "one"}\n')
+    rel = "data/documents/ACME/concall_ppt/x.jsonl.gz"
+    assert read_numbered_pages(tmp_path, rel) == [(1, "one"), (11, "eleven")]
+    assert read_pages(tmp_path, rel) == ["one", "eleven"]

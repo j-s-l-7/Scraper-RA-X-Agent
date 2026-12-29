@@ -34,8 +34,9 @@ def resolve_text_path(root: Path, text_path: str) -> Path:
     return full
 
 
-def read_pages(root: Path, text_path: str) -> list[str]:
-    """Page texts in page order. Raises ``UnsafeDocumentPathError`` or ``OSError`` (missing or corrupt file)."""
+def read_numbered_pages(root: Path, text_path: str) -> list[tuple[int, str]]:
+    """(page number in the PDF, text) in page order. Pages without text are absent from the files, so a citation must
+    use this number, never a position in the list. Raises ``UnsafeDocumentPathError`` or ``OSError``."""
     pages: list[tuple[int, str]] = []
     with gzip.open(resolve_text_path(root, text_path), "rt", encoding="utf-8") as fh:
         for i, line in enumerate(fh):
@@ -44,5 +45,9 @@ def read_pages(root: Path, text_path: str) -> list[str]:
                 continue
             rec = json.loads(line)
             pages.append((int(rec.get("page", i + 1)), str(rec.get("text") or "")))
-    pages.sort(key=lambda p: p[0])
-    return [t for _, t in pages]
+    return sorted(pages, key=lambda p: p[0])
+
+
+def read_pages(root: Path, text_path: str) -> list[str]:
+    """Page texts in page order, for word counts and features. To cite a page use :func:`read_numbered_pages`."""
+    return [t for _, t in read_numbered_pages(root, text_path)]

@@ -5,8 +5,8 @@
 * 3M ``ENS_RANKAVG_T``: mean per-name percentile of the 10 consensus members (9 learners + the T_EW_SIGNPRIOR
   composite). The 9 learners are **refitted** on the last 36 monthly anchors whose labels are unsealed (to 2025-06-30);
   labels are read only through ``load_labels(unsealed_only(...))``. The fit is therefore ~16 months stale until the
-  holdout is unsealed. Fitted-member live scores are cached under ``IDEATION_DATA_DIR/predict`` by config hash and
-  training window. Threads are capped by the caller (``OMP_NUM_THREADS``); forests predict with ``n_jobs=1``.
+  holdout is unsealed. Fitted-member live scores are cached under ``IDEATION_DATA_DIR/predict`` by config hash,
+  training window and the content of the live feature frame (so a data repair is never answered from the cache). Threads are capped by the caller (``OMP_NUM_THREADS``); forests predict with ``n_jobs=1``.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ from ideation.trials.registry import TrialSpec, load_family
 
 log = logging.getLogger("ideation.predict")
 CHALLENGER_LABEL = "research challenger, unpromoted"
-CODE_VERSION = "p6-1"
+CODE_VERSION = "p8-1"
 
 
 def chal_columns(prefix: str, score: np.ndarray, security_id: pd.Series, base: pd.DataFrame) -> pd.DataFrame:
@@ -52,9 +52,10 @@ def challenger_1y(sc: Scored, base: pd.DataFrame) -> pd.DataFrame:
     return chal_columns("chal_", sc.frame["score"].to_numpy(), sc.frame["security_id"], base)
 
 
-def _cache_key(specs: list[TrialSpec], anchors: list[pd.Timestamp], live_anchor: Any, n_live: int) -> str:
+def _cache_key(specs: list[TrialSpec], anchors: list[pd.Timestamp], live_anchor: Any, live: pd.DataFrame) -> str:
+    content = hashlib.sha256(pd.util.hash_pandas_object(live, index=False).to_numpy().tobytes()).hexdigest()
     payload = {"specs": [s.config_hash for s in specs], "train": [str(a.date()) for a in anchors],
-               "live": str(live_anchor), "n_live": n_live, "code": CODE_VERSION}  # fmt: skip
+               "live": str(live_anchor), "n_live": len(live), "live_sha": content, "code": CODE_VERSION}  # fmt: skip
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
 
 
@@ -65,7 +66,7 @@ def fit_ens(out_dir: Path, data_dir: Path, reg: Registry, live3m: pd.DataFrame, 
     members = [specs[m] for m in specs["ENS_RANKAVG_T"].config["members"]]
     anchors = last_anchors_3m(out_dir)
     assert all(a <= pd.Timestamp("2025-06-30") for a in anchors), "a sealed anchor reached the challenger fit"
-    cache = data_dir / "predict" / f"ens_{_cache_key(members, anchors, live_anchor, len(live3m))}.parquet"
+    cache = data_dir / "predict" / f"ens_{_cache_key(members, anchors, live_anchor, live3m)}.parquet"
     if cache.exists():
         return pd.read_parquet(cache), {
             "cached": True,

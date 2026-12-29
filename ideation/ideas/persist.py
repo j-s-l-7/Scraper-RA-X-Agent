@@ -52,7 +52,7 @@ def idea_rows(df: pd.DataFrame, run_id: int, as_of: date, horizon: str, regime: 
         }  # fmt: skip
         if llm and int(r.company_id) in llm:
             thesis["llm_summary"] = llm[int(r.company_id)]
-        sector = {"industry_group": r.industry_group, "quadrant": r.quadrant, "rs_ratio": to_jsonable(r.rs_ratio),
+        sector = {"industry_group": to_jsonable(r.industry_group), "quadrant": to_jsonable(r.quadrant), "rs_ratio": to_jsonable(r.rs_ratio),
                   "rs_mom": to_jsonable(r.rs_mom)}  # fmt: skip
         pid = None if pd.isna(r.prev_idea_id) else int(r.prev_idea_id)
         rows.append((run_id, as_of, horizon, int(r.company_id), r.symbol, r.side, int(r.rank), r.conviction, float(r.score),

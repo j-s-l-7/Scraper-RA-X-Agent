@@ -212,7 +212,12 @@ class PitStore:
     def table(self, name: str) -> pd.DataFrame:
         """Full dataset sorted by ``available_from``. Internal: views slice it; never hand it to features."""
         if name not in self._tables:
-            self._tables[name] = self.arrow(name).to_pandas()
+            df = self.arrow(name).to_pandas()
+            if name == "company":
+                from ideation.lake.classification import repair_classification
+
+                df = repair_classification(df)
+            self._tables[name] = df
         return self._tables[name]
 
     def af_array(self, name: str) -> np.ndarray:

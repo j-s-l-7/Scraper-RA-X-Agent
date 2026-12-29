@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from ideation.agents.facts import Dossier, Fact, Section, UnknownFactError, fmt, group_indian, render
+from ideation.agents.facts import Dossier, Fact, Section, Table, UnknownFactError, fmt, group_indian, render
+from ideation.agents.render import section_md
 from ideation.text.reader import read_numbered_pages, read_pages
 
 
@@ -107,3 +108,24 @@ def test_numbered_pages_keep_the_pdf_page_when_pages_are_missing(tmp_path: Path)
     rel = "data/documents/ACME/concall_ppt/x.jsonl.gz"
     assert read_numbered_pages(tmp_path, rel) == [(1, "one"), (11, "eleven")]
     assert read_pages(tmp_path, rel) == ["one", "eleven"]
+
+
+# ── markdown ────────────────────────────────────────────────────────────────────────────────────────────────────
+def test_section_markdown_shows_values_missing_cells_and_reasons() -> None:
+    d = dossier("ACME", 24.04)
+    s = Section("growth", "Growth")
+    s.add("rev", "Revenue growth", 12.34, "%+")
+    s.add("eps", "EPS growth", None, reason="loss a year ago")
+    with pytest.raises(ValueError, match="belongs to another section"):
+        s.say("Revenue grew {growth.rev} at {valuation.pe}.")
+    assert s.say("Revenue grew {growth.rev} at {valuation.pe}.", d)
+    assert not s.say("Revenue grew {growth.rev} at {valuation.pb}.", d), "dropped: the other section has no such fact"
+    s.check("rev", "Revenue is growing", "good", "{growth.rev} on a year ago")
+    s.tables.append(Table("q", "Quarters", ["Quarter", "Revenue"], [["Q1", 10.0], ["Q2 | x", None]], ["text", "cr"]))
+    d.put(s)
+    md = section_md(s, d)
+    assert "- Revenue grew +12.3% at 24.0x." in md
+    assert "- (+) Revenue is growing: +12.3% on a year ago" in md
+    assert "| Q1 | Rs 10.0 cr |" in md
+    assert "| Q2 / x |  |" in md, "a missing cell is blank and a pipe cannot break the table"
+    assert "Not available: EPS growth (loss a year ago)." in md

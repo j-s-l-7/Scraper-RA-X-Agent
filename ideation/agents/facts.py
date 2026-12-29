@@ -208,19 +208,33 @@ class Section:
         self.facts.append(f)
         return f
 
-    def _has(self, template: str) -> bool:
-        keys = {f.key for f in self.facts}
-        return all(m.group(1) is not None or m.group(2) in keys for m in PLACEHOLDER.finditer(template))
+    def _has(self, template: str, dossier: Dossier | None) -> bool:
+        for m in PLACEHOLDER.finditer(template):
+            symbol, key = m.groups()
+            if symbol:
+                continue  # another company's fact is checked when the text is rendered
+            if key.partition(".")[0] == self.name:
+                found = any(f.key == key for f in self.facts)
+            elif dossier is None:
+                raise ValueError(f"{key} belongs to another section than {self.name}: pass the dossier")
+            else:
+                found = dossier.get(key) is not None
+            if not found:
+                return False
+        return True
 
-    def say(self, template: str) -> bool:
-        """Add a sentence. It is dropped (returns False) when a fact of this section that it names is missing."""
-        if not self._has(template):
+    def say(self, template: str, dossier: Dossier | None = None) -> bool:
+        """Add a sentence, or drop it (returns False) when a fact it names is missing. A sentence that uses facts of
+        other sections needs ``dossier``."""
+        if not self._has(template, dossier):
             return False
         self.lines.append(template)
         return True
 
-    def check(self, key: str, label: str, status: Status, text: str = "", weight: int = 1) -> None:
-        if text and not self._has(text):
+    def check(self, key: str, label: str, status: Status, text: str = "", weight: int = 1,
+              dossier: Dossier | None = None) -> None:  # fmt: skip
+        """Add a judgement. Its text is left out when a fact it names is missing."""
+        if text and not self._has(text, dossier):
             text = ""
         self.checks.append(Check(f"{self.name}.{key}", label, status, text, weight))
 

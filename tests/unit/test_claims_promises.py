@@ -115,6 +115,18 @@ def test_work_on_the_promised_plant_named_beside_another_that_is_done():
     assert follow(call(FIRST, first), call(date(2025, 11, 5), text)).status == P.MENTIONED
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Once the ramp is built and the new kiln at Quillonpur is commissioned, which is expected in March, we will grow.",
+        "The new kiln at Quillonpur has a capacity of 400 tons and we have commissioned the first 200 tons.",
+        "There was a slight delay in starting the kiln at Quillonpur.",
+    ],
+)
+def test_conditions_parts_and_vague_delays_settle_nothing(text):
+    assert P.read_events(said(text, FILLER), date(2025, 11, 5)) == []
+
+
 def test_a_past_quarter_without_a_year_is_the_last_one():
     (e,) = P.read_events(said("We successfully commissioned the new kiln at Quillonpur in Q1.", FILLER), date(2025, 8, 5))
     assert (e.first, e.last) == (date(2025, 4, 1), date(2025, 6, 30))
@@ -211,6 +223,19 @@ def test_constant_currency_is_not_compared_with_rupees():
     g = G.Guidance("revenue_growth", 12.0, 15.0, "%", "FY26", 2026, quote=Quote("g", "We expect growth of 12% to 15% in constant currency terms.", "concall_transcript", "Q4 FY25", 5))
     (o,) = figures.outcomes([g], results(rev=[1000.0, 1200.0]))
     assert o.outcome == G.NOT_COMPARABLE and "constant currency" in o.reason
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["We are confident Quillonpur will deliver a 30% EBITDA margin in FY26.", "We should keep a high 20% EBITDA margin in FY26."],
+)
+def test_one_unit_and_rough_levels_are_not_read(text):
+    assert figures.extract(said(text), date(2025, 5, 10)) == []
+
+
+def test_a_double_dash_is_a_range():
+    ((g, _),) = figures.extract(said("We expect revenue growth of 22% -- 24% in FY26."), date(2025, 5, 10))
+    assert (g.low, g.high) == (22.0, 24.0)
 
 
 def test_a_conditional_figure_is_not_read():

@@ -42,6 +42,10 @@ _NOT = _rx(
     r"steady state|capacity|at least one|spent|incurred|approved|capitali[sz]ed|out of|hospitals?|(?:food|\w+ing|\w+al|\w+ic|\w+ts|new|this|that|core) business|on the \w+ side)\b|n't\b|\$|\busd\b|dollar|\?"
 )
 _PART_FIRST = re.compile(r"^\W*(?:(?:And|So),?\s+)?(?:[Ii]f\b|Starting (?:by|with|from)\b|Consolidated [A-Z]{2,}\b|(?:In|For|On|At) (?!FY|Q[1-4]|H[12]|EBITDA|INR|Rs|CY)(?:the )?[A-Z][A-Za-z]+(?: [A-Za-z]+)?,)")
+_ONE_UNIT = re.compile(r"(?<=[a-z,] )(?!(?:We|It|This|That|They|EBITDA|PAT|Revenues?|Margins?|Company|Guidance|India|Growth|Sales)\b)[A-Z][a-z]+ (?:will|should|is expected to)\b")
+"""One hospital, plant or brand as the subject: "Nagpur will deliver a 30% margin"."""
+_ROUGH = _rx(r"\b(?:high|mid|low|early)[- ]+(?:to[- ]+(?:high|mid)[- ]+)?\d0\s?%?|\bgenerally\b")
+"""'High 20%' is the high twenties."""
 _REVISED = _rx(r"\b(?:revis\w+|retired|upgrad\w+|downgrad\w+|previous(?:ly)?|initial(?:ly)?|earlier|original(?:ly)?|bump\w*|instead of|incurred|spent)\b")
 _CLAUSE = re.compile(r"(?i);\s*|,?\s+(?:but|while|whereas|because|although|versus|vs\.?|compared (?:to|with)|as against)\s+|\.\s+|,\s+(?:and\s+)?(?:we|which|where|this|so)\s+")
 _STANDING = _rx(r"\b(?:maintain\w*|sustain\w*|guid\w+|band|target(?:ing|ed)?|should be|will be|achiev\w+|expect\w*|deliver)\b")
@@ -127,11 +131,22 @@ def _quarter(part: str, said: date) -> Quarterly | None:
     return Quarterly(end, f"Q{n} FY{fy % 100:02d}") if end >= said else None
 
 
-def read(s: str, said: date) -> list[G.Guidance]:
-    """Every figure the sentence promises for the whole company and one named period."""
+def plain(s: str) -> str:
+    """One spelling of dashes and ranges."""
     s = flat(s).replace("–", "-").replace("—", "-").replace("’", "'")
     s = re.sub(r"(?i)\brange from\b", "range of", s)
-    if len(s) > 480 or _PART_FIRST.search(s) or not G._AHEAD.search(s) or G.disqualified_by_echo(s):
+    return re.sub(r"(\d\s?%?)\s*--\s*(\d)", r"\1-\2", s)
+
+
+def _of_a_part(s: str) -> bool:
+    """About one part of the company, under a condition, or too loose a level to be checked."""
+    return any(rx.search(s) for rx in (_PART_FIRST, _ONE_UNIT, _ROUGH))
+
+
+def read(s: str, said: date) -> list[G.Guidance]:
+    """Every figure the sentence promises for the whole company and one named period."""
+    s = plain(s)
+    if len(s) > 480 or _of_a_part(s) or not G._AHEAD.search(s) or G.disqualified_by_echo(s):
         return []
     if _REVISED.search(s) or len({w.last for w in W.find(s, said) if w.last > said}) > 1:
         return []  # the old figure beside the new one, or two target dates
@@ -166,8 +181,11 @@ def extract(sents: list[Any], said: date) -> list[tuple[G.Guidance, Any]]:
     """(record, sentence) for one call; two different values for one measure and period cancel each other."""
     out: dict[tuple, tuple[G.Guidance, Any] | None] = {}
     for sent in sents:
-        one = G.read_sentence(sent.text, said)
-        for g in [one] if one else read(sent.text, said):
+        s = plain(sent.text)
+        if _of_a_part(s):
+            continue
+        one = G.read_sentence(s, said)
+        for g in [one] if one else read(s, said):
             old = out.get(g.key, (g, sent))
             if old is not None and (old[0].low, old[0].high) != (g.low, g.high):
                 out[g.key] = None

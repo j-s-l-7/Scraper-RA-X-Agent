@@ -313,11 +313,13 @@ def store_portfolio(conn: Any, run_id: int, res: dict[str, Any], config: dict[st
 
 
 def pick_summary(t: dict[str, Any]) -> dict[str, Any]:
-    """The flat keys feed the live pick page, whose sentence says "n = <anchors>", so they hold the replayed picks themselves.
-    The distribution to quote is ``result.top``."""
-    p, q = t["result"]["picks"], t["result"]["null"]
+    """The flat keys feed the live pick page. They hold the pooled top names, not the five replayed picks: percentiles of five
+    outcomes would show a 0% chance of a large loss only because the sample is tiny. The picks stay under ``result``."""
+    r = t["result"]
     keys = ("median", "p10", "p90", "p_loss", "p_lt_m20")
-    return plain({"n_anchors": p["n"], **{k: p[k] for k in keys}, **{f"null_{k}": q[k] for k in keys}, "result": t["result"], "label": "unpromoted model, weak signal"})
+    return plain({"n_anchors": len(r["anchors"]), "n_outcomes": r["top"]["n"],
+                  "outcomes_basis": f"the rule's top {r['top_n']} names at each anchor, pooled",
+                  **{k: r["top"][k] for k in keys}, **{f"null_{k}": r["null"][k] for k in keys}, "result": r, "label": "unpromoted model, weak signal"})  # fmt: skip
 
 
 def store_pick(conn: Any, run_id: int, tiers: list[dict[str, Any]], config: dict[str, Any], lo: date, hi: date, path: Path) -> list[int]:

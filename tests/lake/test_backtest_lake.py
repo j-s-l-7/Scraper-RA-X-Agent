@@ -80,7 +80,8 @@ def test_rows_round_trip_and_reports_quote_the_summary(settings: Settings, synth
     assert len(row[2]) == len(cli.DISCLOSURES)
     text = cli.render_portfolio(res, FEW, meta, "")
     assert cli._metric_row("balanced Rs 10,000", row[0]["book"])[1] in text
-    assert live["n_anchors"] == live["result"]["picks"]["n"] == 4
+    assert (live["n_anchors"], live["n_outcomes"]) == (4, live["result"]["top"]["n"])
+    assert [live[k] for k in ("median", "p_lt_m20")] == [live["result"]["top"][k] for k in ("median", "p_lt_m20")]
     page = render.render_pick({"rows": [], "concentration_warning": "", "backtest": live}, {**meta, "capital": 5_000, "as_of": lo, "predict_run": 1, "snap_id": "s"})  # fmt: skip
     assert "Replayed at 4 counted June anchors (n = 4" in page
     assert f"| Rs 5,000 | Rule's top 10 per anchor | {live['result']['top']['n']} |" in cli.render_pick(tiers, FEW, meta, "")

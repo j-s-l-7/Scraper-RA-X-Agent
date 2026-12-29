@@ -1,0 +1,139 @@
+# ruff: noqa: E501
+from datetime import date
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from ideation.agents.funds import is_scheme
+from ideation.agents.stops import HIGH, LOW, SINCE, TIGHT, WIDE, distance, level
+from ideation.swarm import book as B
+from ideation.swarm import look as L
+from ideation.weekly.policy import View
+
+
+def view(**kw):
+    return View(**({"rank": {"1Y": 0.5, "3M": 0.95}, "verdict": "mixed", "close": 100.0, "stop": 85.0} | kw))
+
+
+def name(i=1, rank=0.95, size=0, group="g", away=0.15, schemes=2, above50=True, **kw):
+    return B.Name(i, f"S{i:03d}", rank, size, group, away, view(**kw), above50, schemes)
+
+
+def held(i=1, weight=0.04, gain=0.0, rested=True, verdict="mixed"):
+    return B.Held(i, f"S{i:03d}", "2026-12-30", weight, gain, {"stop_pct": 0.15, "verdict": verdict}, rested)
+
+
+def one(h, n, low=0):
+    return B.decide({n.company_id: n}, [h], {n.company_id: low})[0]
+
+
+# ── stops ───────────────────────────────────────────────────────────────────────────────────────────────────────
+def prices(closes, start="2026-12-29"):
+    before = pd.Series(100.0, index=pd.bdate_range(end="2026-12-28", periods=200))
+    return pd.concat([before, pd.Series(closes, index=pd.bdate_range(start, periods=len(closes)), dtype=float)])
+
+
+def test_distance_is_a_fraction_between_ten_and_twenty_percent():
+    rng = np.random.default_rng(0)
+    wild, calm = (pd.Series(100 * np.exp(np.cumsum(rng.normal(0, s, 200)))) for s in (0.05, 0.001))
+    assert (distance(wild), distance(calm), distance(calm.iloc[:20])) == (HIGH, LOW, HIGH)
+
+
+def test_trouble_at_the_company_tightens_and_a_market_fall_widens():
+    px, issued = prices([100, 88]), date(2026, 12, 28)
+    market = pd.Series([1.0, 0.92], index=px.index[-2:])
+    assert issued >= SINCE
+    assert level(px, issued, 0.15)[:2] == pytest.approx((85, 0.15))
+    assert level(px, issued, 0.15, cautious=True, market=market)[1:] == (LOW, TIGHT)
+    assert level(px, issued, 0.15, market=market)[1:] == (HIGH, WIDE)
+    assert level(px, issued, 0.15, market=market * 0 + 1)[1] == 0.15
+
+
+def test_the_stop_is_measured_from_the_first_close_after_the_call_or_the_price_paid():
+    px = prices([120, 119])
+    assert level(px, date(2026, 12, 28), 0.10)[0] == pytest.approx(108)
+    assert level(px, date(2026, 12, 28), 0.10, paid=(date(2026, 12, 29), 110.0))[0] == pytest.approx(99)
+
+
+# ── decisions on a holding ──────────────────────────────────────────────────────────────────────────────────────
+def test_stop_and_broken_case_sell_everything():
+    assert one(held(), name(close=84.0)).action == "EXIT"
+    bad = dict(verdict="cautious", downtrend=True, against=("sales are shrinking",))
+    assert one(held(), name(**bad)).action == "EXIT"
+    assert one(held(verdict="cautious"), name(**bad)).action != "EXIT"  # it was already cautious when bought
+
+
+def test_a_low_rank_sells_only_when_it_lasts():
+    assert one(held(), name(rank=0.5), low=1).action == "HOLD"
+    assert one(held(), name(rank=0.5), low=B.PATIENCE).action == "EXIT"
+
+
+def test_evidence_turning_cautious_halves_the_holding():
+    o = one(held(weight=0.04), name(verdict="cautious"))
+    assert (o.action, o.target) == ("TRIM", pytest.approx(0.02))
+
+
+def test_a_gain_of_fifteen_percent_is_a_review_and_not_a_sale():
+    assert one(held(gain=0.2), name(rank=0.95)).action == "HOLD"
+    assert one(held(gain=0.2), name(rank=0.8)).action == "TRIM"
+
+
+def test_more_is_bought_only_when_everything_agrees():
+    good = name(verdict="favourable")
+    assert one(held(weight=0.02), good).action == "ADD"
+    assert one(held(weight=0.02, rested=False), good).action == "HOLD"
+    assert one(held(weight=0.02), name(verdict="favourable", rank=0.85)).action == "HOLD"
+    assert one(held(weight=0.02), name(verdict="favourable", close=88.0)).action == "HOLD"  # near its stop
+    assert one(held(weight=0.02), name(verdict="favourable", size=2, schemes=0)).action == "HOLD"
+
+
+def test_a_holding_that_grew_too_large_is_cut_to_the_limit():
+    o = one(held(weight=0.12), name(away=0.10, verdict="favourable"))
+    assert o.action == "TRIM" and o.target <= B.CAP
+
+
+# ── purchases ───────────────────────────────────────────────────────────────────────────────────────────────────
+def test_book_keeps_its_limits():
+    names = {i: name(i, rank=1 - i / 1000, size=i % 3, group=f"g{i % 5}") for i in range(1, 100)}
+    out = [o for o in B.decide(names, [], {}) if o.action == "NEW"]
+    assert len(out) == B.NAMES
+    assert np.bincount([names[o.company_id].size for o in out]).tolist() == [9, 8, 8]
+    assert max(pd.Series([names[o.company_id].group for o in out]).value_counts()) <= B.PER_INDUSTRY
+    assert sum(o.target for o in out) <= 1 + 1e-9 and max(o.target for o in out) <= B.CAP
+
+
+def test_no_micro_caps_and_small_caps_only_with_a_mutual_fund():
+    names = {1: name(1, size=3), 2: name(2, size=2, schemes=0), 3: name(3, size=2, schemes=1)}
+    out = {o.company_id: o for o in B.decide(names, [], {})}
+    assert 1 not in out and out[3].action == "NEW"
+    assert out[2].action == "WATCH" and "mutual fund" in out[2].reasons[0]
+
+
+def test_what_was_sold_waits():
+    assert B.decide({1: name(sold="2026-12-20")}, [], {})[0].action == "WATCH"
+
+
+# ── funds, headlines ────────────────────────────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize(("text", "yes"), [
+    ("Hdfc Small Cap Fund", True), ("Quant Mutual Fund - Quant Small Cap Fund", True), ("Nippon Life India Trustee Ltd-A/C Nippon India Small Cap Fund", True),
+    ("Hdfc Life Insurance Company Limited", False), ("Nps Trust- A/C Sbi Pension Fund Scheme - State Govt", False), ("Abakkus Emerging Opportunities Fund-1", False),
+    ("360 One Special Opportunities Fund - Series 12", False), ("HDFC Bank Limited", False),
+])  # fmt: skip
+def test_mutual_fund_schemes_are_told_from_other_holders(text, yes):
+    assert is_scheme(text) is yes
+
+
+@pytest.mark.parametrize(("title", "kind"), [
+    ("Announcement under Regulation 30 (LODR)-Resignation of Statutory Auditors", "auditor left"),
+    ("Corporate Insolvency Resolution Process (CIRP)-Initiation", "insolvency"), ("Initiation Of Forensic Audit", "fraud or forensic audit"),
+    ("Regulation 30 Of The SEBI (LODR) Regulations 2015 - Receipt Of Ethanol Supply Orders", ""), ("Regulation 30 of SEBI (LODR) - Receipt Of GST Order", ""),
+    ("Frauds/Default by employees", ""), ("Resignation of Director", ""),
+])  # fmt: skip
+def test_headlines(title, kind):
+    assert L.lasting(title) == kind
+
+
+def test_wake_order_keeps_holdings_first_and_the_limit():
+    e = [L.Event(5, "move", ""), L.Event(6, "problem", ""), L.Event(7, "announcement", ""), L.Event(8, "results", "")]
+    assert L.to_wake(e, {1, 2}, 4) == [1, 2, 6, 8]

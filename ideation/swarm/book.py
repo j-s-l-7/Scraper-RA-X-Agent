@@ -21,7 +21,7 @@ SIZES = ("large", "mid", "small", "micro")
 PER_INDUSTRY = 6
 CAP = 0.08
 USUAL_STOP = 0.15
-BY_VERDICT = {"supportive": 1.25, "cautious": 0.5}
+BY_VERDICT = {"favourable": 1.25, "cautious": 0.5}
 ADD_RANK = 0.90
 GAIN_REVIEW = 0.15
 BAND = 0.01
@@ -57,6 +57,8 @@ class Name:
     """stop distance for a purchase today"""
     view: View
     above50: bool = True
+    schemes: int = 0
+    """mutual fund schemes named among the holders (1% or more)"""
 
 
 @dataclass(frozen=True)
@@ -99,6 +101,8 @@ def refuse(n: Name) -> list[str]:
         out.append(f"it was sold on {v.sold} and waits {COOL_OFF} days")
     if not v.tradable:
         out.append("it is below the liquidity floor")
+    if n.size == 2 and not n.schemes:
+        out.append("it is a small company and no mutual fund scheme is named among its holders of 1% or more")
     if promoters_sold(v):
         out.append(f"promoters cut their holding by {-(v.promoter_qoq or 0):.1f} points last quarter")
     if v.verdict == "cautious":
@@ -158,7 +162,7 @@ def decide(names: dict[int, Name], held: list[Held], low_days: dict[int, int]) -
                 why = [f"the book already holds {PER_INDUSTRY} in {n.group}"]
         elif not why:
             why = ["the book is full"]
-        where = f"Ranks above {100 * (n.rank or 0):.0f}% of the pool; {SIZES[n.size]} company; evidence {n.view.verdict}."
+        where = f"Ranks above {100 * (n.rank or 0):.0f}% of the pool; {SIZES[n.size]} company, {f'{n.schemes} mutual fund schemes hold 1% or more' if n.schemes else 'no mutual fund scheme named'}; evidence {n.view.verdict}."
         target = min(base_weight(n), money)
         if not why and target < 0.02:
             why = ["the book has no money left"]

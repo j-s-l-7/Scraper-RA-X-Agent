@@ -77,6 +77,11 @@ def _ideas(conn: Any, as_of: date) -> tuple[int, list[P.Idea]]:
     return int(run), out
 
 
+def issued_on(at: Any) -> str:
+    """The day a call existed. The first close after it is the first one it could be bought at."""
+    return pd.Timestamp(at).tz_convert("Asia/Kolkata").date().isoformat()
+
+
 def _opens(conn: Any, as_of: date) -> list[P.Open]:
     from ideation.ledger.book import open_positions
 
@@ -86,7 +91,7 @@ def _opens(conn: Any, as_of: date) -> list[P.Open]:
             for r in open_positions(conn, h, side).to_dict("records"):
                 if r["as_of"] < as_of and r["status"] != "closed":
                     x = r["excess_pct"]
-                    out.append(P.Open(int(r["company_id"]), r["symbol"], h, side, r["as_of"].isoformat(), r["levels"] or {}, r["status"] or "pending", float(x) if pd.notna(x) else None))
+                    out.append(P.Open(int(r["company_id"]), r["symbol"], h, side, issued_on(r["issued_at"]), r["levels"] or {}, r["status"] or "pending", float(x) if pd.notna(x) else None))
     latest = {(o.company_id, o.horizon): o for o in sorted(out, key=lambda o: o.issued)}  # one open call per name and horizon
     return list(latest.values())
 

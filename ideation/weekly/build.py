@@ -96,14 +96,14 @@ def typical_share(base: Base) -> pd.Series:
     return (1 + px.pct_change(fill_method=None).median(axis=1).fillna(0)).cumprod()
 
 
-def stop_of(base: Base, opened: Open, cautious: bool, market: pd.Series | None) -> tuple[float | None, float | None, str]:
+def stop_of(base: Base, opened: Open, cautious: bool, market: pd.Series | None, paid: tuple[date, float] | None = None) -> tuple[float | None, float | None, str]:
     """The binding stop of an open buy call: the rule of ``agents/stops.py``, or the fixed one it was issued with if higher."""
     fixed = stop_today(base, opened.company_id, opened.levels) if not opened.levels.get("stop_pct") else None
-    now = level(base.prices.of(opened.company_id), date.fromisoformat(opened.issued), opened.levels.get("stop_pct"), cautious=cautious, market=market)
+    now = level(base.prices.of(opened.company_id), date.fromisoformat(opened.issued), opened.levels.get("stop_pct"), cautious=cautious, paid=paid, market=market)
     return (fixed, None, "") if now is None or (fixed or 0) > now[0] else now
 
 
-def view_of(base: Base, company_id: int, ranks: dict[str, pd.Series], d: Dossier | None, opened: Open | None, sold: str = "", market: pd.Series | None = None) -> View:
+def view_of(base: Base, company_id: int, ranks: dict[str, pd.Series], d: Dossier | None, opened: Open | None, sold: str = "", market: pd.Series | None = None, paid: tuple[date, float] | None = None) -> View:
     row = base.table.loc[company_id]
     ok = bool(tradable(base.table.loc[[company_id]]).iloc[0])
     against = tuple(d.render(line_of(c)) for c in d.checks("bad") if scored(c)) if d else ()
@@ -111,7 +111,7 @@ def view_of(base: Base, company_id: int, ranks: dict[str, pd.Series], d: Dossier
     px = base.prices.of(company_id)
     prom = row["prom_qoq"]
     verdict = d.get("thesis.verdict") if d else None
-    stop, stop_pct, why = stop_of(base, opened, verdict == "cautious", market) if opened and opened.side == "long" else (None, None, "")
+    stop, stop_pct, why = stop_of(base, opened, verdict == "cautious", market, paid) if opened and opened.side == "long" else (None, None, "")
     return View(
         rank={h: float(r[company_id]) if company_id in r.index else None for h, r in ranks.items()},
         tradable=ok,

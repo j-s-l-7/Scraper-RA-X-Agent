@@ -15,15 +15,15 @@ from ideation.claims.pages import flat
 SHOCK = 3.0
 """a one-day move this many times the share's usual day, measured against the typical share, wakes its agent"""
 LASTING = (
-    ("fraud", r"\bfraud|forensic audit|siphon|misappropriat"),
-    ("insolvency", r"insolvency|\bcirp\b|\bnclt\b.*(?:admit|petition)|liquidat"),
-    ("default", r"\bdefault(?:ed|s)?\b(?!.*\bno\b)|delay(?:ed)? in (?:payment|repayment)|unable to (?:pay|service)"),
-    ("auditor left", r"resignation of (?:the )?(?:statutory )?auditor|auditor.{0,40}resign"),
-    ("regulator", r"\bsebi\b.*(?:order|penalt|show cause|debar)|search and seizure|enforcement directorate|raid\b"),
-    ("rating cut", r"rating.{0,60}(?:downgrad|revised down|\bnegative\b)|downgrad"),
-    ("chief left", r"resignation of.{0,60}(?:chief (?:executive|financial)|managing director|\bceo\b|\bcfo\b)"),
+    ("fraud or forensic audit", r"\bfrauds?\b(?!.*employees)|forensic audit"),
+    ("insolvency", r"insolvency resolution|\bcirp\b"),
+    ("default", r"\bdefaults? on payment|delay in (?:payment|repayment) of"),
+    ("auditor left", r"resignation of (?:the )?statutory auditor"),
+    ("rating cut", r"rating.{0,60}downgrad|downgrad.{0,60}rating"),
+    ("chief left", r"resignation of.{0,60}(?:chief (?:executive|financial) officer|managing director|\bceo\b|\bcfo\b)"),
 )
-"""Words in an exchange announcement that point to a lasting problem rather than a bad day."""
+"""Headlines that may point to a lasting problem. They wake the agent and are listed to be read. They decide nothing by
+themselves: a first, wider list took ethanol orders and tax notices for trouble."""
 NOT_THESE = r"\bno default|clarification|denies|denial|settled|withdrawn|upgrad|nil\b|not applicable"
 
 
@@ -113,12 +113,10 @@ def to_wake(events: list[Event], must: set[int], limit: int) -> list[int]:
     return [*sorted(must), *rest[: max(0, limit - len(must))]]
 
 
-def stance(row: pd.Series, ranks: dict[str, float | None], thesis: dict[str, Any], decided: tuple[str, str] | None, trouble: str) -> tuple[str, str]:
-    """``(stance, reason)`` of one Indian company today."""
+def stance(row: pd.Series, ranks: dict[str, float | None], thesis: dict[str, Any], decided: tuple[str, str] | None) -> tuple[str, str]:
+    """``(stance, reason)`` of one Indian company today. A decision of the book stands as it is."""
     if decided:
         return decided
-    if trouble:
-        return "avoid", f"possible lasting problem ({trouble})"
     if not bool(tradable(row.to_frame().T.infer_objects()).iloc[0]):
         return "too illiquid", "below the liquidity floor"
     verdict = thesis.get("verdict")

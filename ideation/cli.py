@@ -43,13 +43,13 @@ def _register_subapps() -> None:
     from ideation.report.cli import holdout_app, report_app
     from ideation.retrieval.cli import app as docs_app
     from ideation.risk.cli import risk_cmd
+    from ideation.swarm.run import daily_cmd
     from ideation.tactical.cli import app as tactical_app
     from ideation.text.cli import app as text_app
     from ideation.tools.alerts import app as alerts_app
     from ideation.tools.basket import index_cmd
     from ideation.tools.cli import market_status_cmd, tax_cmd
     from ideation.universe.cli import app as universe_app
-    from ideation.weekly.daily import daily_cmd
     from ideation.weekly.run import weekly_cmd
 
     app.command("ask")(ask_cmd)

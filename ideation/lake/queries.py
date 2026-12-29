@@ -778,3 +778,12 @@ MARKET_DIVIDENDS = NamedQuery(
     sources=("equity.corporate_action",),
     doc="Dividends going ex in a window.",
 )
+
+AGENT_FUND_HOLDERS = NamedQuery(
+    "agent_fund_holders",
+    "select s.company_id, s.period_end, x.name, s.pct::float8 as pct from equity.shareholding_holder s"
+    " join equity.holder x using (holder_id)"
+    " where s.category = 'dii' and s.frequency = 'Q' and s.period_end >= %(since)s and s.pct > 0",
+    sources=("equity.shareholding_holder", "equity.holder"),
+    doc="Domestic institutions with 1% or more, by quarter; agents/funds.py tells mutual fund schemes from the rest.",
+)

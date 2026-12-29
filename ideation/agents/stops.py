@@ -43,9 +43,10 @@ def reference(px: pd.Series, issued: date) -> tuple[pd.Timestamp, float] | None:
     return after.index[0], float(after.iloc[0])
 
 
-def level(px: pd.Series, issued: date, own: float | None = None, *, cautious: bool = False, market: pd.Series | None = None) -> tuple[float, float, str] | None:  # noqa: E501
-    """``(stop, distance, why)`` today, on the share basis of ``px``. ``market`` is an index of the typical share."""
-    ref = reference(px, issued)
+def level(px: pd.Series, issued: date, own: float | None = None, *, cautious: bool = False, paid: tuple[date, float] | None = None, market: pd.Series | None = None) -> tuple[float, float, str] | None:  # noqa: E501
+    """``(stop, distance, why)`` today, on the share basis of ``px``. ``paid`` is the day and average price of a real
+    holding, when there is one; ``market`` is an index of the typical share."""
+    ref = (pd.Timestamp(paid[0]), paid[1]) if paid else reference(px, issued)
     if ref is None:
         return None
     day, cost = ref

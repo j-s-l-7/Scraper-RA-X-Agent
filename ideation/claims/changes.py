@@ -23,8 +23,8 @@ DEFLECT = re.compile(
     r"not (?:in a position|able) to (?:share|comment|disclose|quantify|say)|not something (?:we|that we) (?:disclose|share)|"
     r"we (?:don't|do not) (?:give|provide) (?:any )?(?:specific )?guidance)\b"
 )
-TONE_STEP = 0.15
-"""A move in net tone (positive minus negative words over their sum) worth reporting."""
+TONE_STEP = 0.25
+"""A move in net tone (positive minus negative words over their sum) worth reporting; about one call in ten drops this far."""
 APPEARED, ABSENT = 2.0, 0.3
 """Sentences per 100: a topic "appeared" when it goes from under ABSENT to over APPEARED."""
 

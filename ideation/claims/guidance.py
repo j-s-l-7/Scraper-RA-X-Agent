@@ -171,6 +171,8 @@ _MEDIUM = _rx(
 _STANDING = _rx(
     r"\b(?:maintain(?:s|ing)?|reiterat\w+|retain(?:s|ing)?|reaffirm\w*|stick(?:ing)? (?:to|with)|stand(?:s)? by|revis\w+|rais\w+|upgrad\w+)\b[^.]{0,60}\bguidance\b|\bguidance\b[^.]{0,60}\b(?:remains|stays|is maintained|maintained|unchanged|intact)\b"
 )
+# a rate reached at year end, or a programme finished by a year: neither is that year's figure
+_NOT_THE_YEAR = _rx(r"\brun[- ]?rate\b|\bexit(?:ing)?\b|\bcomplet\w+\b[^.]{0,30}\bby\b")
 _QUARTER = _rx(r"\bq[1-4]\b|\bquarter\b|\bmonths?\b")
 
 
@@ -313,6 +315,8 @@ def read_sentence(s: str, doc_date: date) -> Guidance | None:
     if len({f[0] for f in found}) != 1:
         return None
     name, match, kind = found[0]
+    if _NOT_THE_YEAR.search(s):
+        return None
     if _wrong_kind(s, name):
         return None
     if not _whole_company(s, match.start(), name):

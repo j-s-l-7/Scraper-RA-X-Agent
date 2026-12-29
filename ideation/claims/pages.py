@@ -37,19 +37,24 @@ class PageIndex:
 
     def __init__(self, pages: Pages) -> None:
         self.pages = pages
-        self._norm: list[str] | None = None
+        self._norm: dict[int, str] = {}
+
+    def _page(self, i: int) -> str:
+        """Normalised on first use: an annual report has hundreds of pages and a handful of quotes."""
+        if i not in self._norm:
+            self._norm[i] = _norm(self.pages[i][1])
+        return self._norm[i]
 
     def find(self, text: str, hint: int | None = None) -> int | None:
         """``hint`` is the page the text was taken from; it wins when the words also occur earlier."""
         needle = _norm(text)
         if not needle:
             return None
-        if self._norm is None:
-            self._norm = [_norm(t) for _, t in self.pages]
-        both = list(zip(self.pages, self._norm, strict=True))
+        order = range(len(self.pages))
         if hint is not None:
-            both.sort(key=lambda pair: pair[0][0] != hint)
-        for (number, _), hay in both:
+            order = sorted(order, key=lambda i: self.pages[i][0] != hint)
+        for i in order:
+            number, hay = self.pages[i][0], self._page(i)
             at = hay.find(needle)
             while at >= 0:
                 end = at + len(needle)

@@ -34,6 +34,8 @@ def test_clear_guidance_is_read(sentence, metric, low, high, unit, period):
         "We expect the industry to see volume growth of 10% this year.",  # not the company
         "We expect gizmo revenue growth of 30% this year.",  # one product
         "We expect revenue growth of 18% this year and an EBITDA margin of 20%.",  # two metrics
+        "We expect to reach an EBITDA margin of 19% on a run-rate basis this year.",  # exit rate
+        "Our capex programme of INR 300 crores we intend to complete by FY28.",  # several years' spend
         "We expect EBITDA margin to improve by 2% this year.",  # a change, not a level
         "We will bring down debt by another INR 300 crores next year.",  # a change, not a level
         "We expect revenue growth of 18%.",  # no period

@@ -26,7 +26,7 @@ from ideation.claims.pages import PageIndex, Pages
 from ideation.claims.speakers import split_turns
 from ideation.text import clean
 
-EXTRACT_VERSION = "claims-1"
+EXTRACT_VERSION = "claims-2"
 """Bump when any extraction rule changes: it is part of the cache key."""
 CALLS, DECKS, REPORTS = 4, 2, 2
 STALE_DAYS = 275

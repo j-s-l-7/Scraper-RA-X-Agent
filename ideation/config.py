@@ -15,7 +15,7 @@ import os
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit, urlunsplit
 
 import yaml
@@ -72,6 +72,17 @@ class Settings(BaseSettings):
     openai_model: str | None = Field(
         default=None, validation_alias=AliasChoices("OPENAI_MODEL", "IDEATION_OPENAI_MODEL")
     )
+    anthropic_model: str = Field(
+        default="claude-opus-5-6", validation_alias=AliasChoices("ANTHROPIC_MODEL", "IDEATION_ANTHROPIC_MODEL")
+    )
+    llm_provider: Literal["auto", "openai", "anthropic"] = "auto"
+    """P8 text layer. ``auto`` = OpenAI first when its key exists, then Anthropic."""
+    llm_max_usd_run: float = Field(default=5.0, ge=0)
+    """Hard cap per command. A call that could exceed it is not sent; the rule-based path is used instead."""
+    llm_max_usd_month: float = Field(default=20.0, ge=0)
+    llm_price_in_per_mtok: float | None = None
+    llm_price_out_per_mtok: float | None = None
+    """Override the list prices in ``ideation/llm/client.py`` (USD per million tokens)."""
 
     @field_validator(
         "data_dir", "xagent_db", "library_db", "documents_root", "config_dir", "secrets_file", mode="after"

@@ -27,7 +27,9 @@ def ingest_cmd(
     since: Annotated[str, typer.Option(help="YYYY-MM-DD; default = now minus extraction.since_months.")] = "",
     max_posts: Annotated[int, typer.Option(help="Cap on posts sent to the model (0 = config).")] = 0,
     dry_run: Annotated[bool, typer.Option("--dry-run", help="Print the plan and cost estimate; call nothing.")] = False,
-    yes: Annotated[bool, typer.Option("--yes", help="Spend: without it the estimate is printed and nothing is called.")] = False,
+    yes: Annotated[
+        bool, typer.Option("--yes", help="Spend: without it the estimate is printed and nothing is called.")
+    ] = False,
 ) -> None:
     """Read xagent.db (read-only), extract uncached posts with OpenAI, write calls, resolve symbols."""
     from ideation.db.writer import Writer
@@ -40,7 +42,11 @@ def ingest_cmd(
     cfg = _cfg()
     ex = cfg.extraction
     model = settings.openai_model or ex.model
-    start = datetime.fromisoformat(since).replace(tzinfo=UTC) if since else datetime.now(UTC) - timedelta(days=30 * ex.since_months)
+    start = (
+        datetime.fromisoformat(since).replace(tzinfo=UTC)
+        if since
+        else datetime.now(UTC) - timedelta(days=30 * ex.since_months)
+    )
     posts = read_posts(settings.xagent_db, since=start, handles=set(cfg.authors))
     stats = service.IngestStats(posts_read=len(posts))
     lake = LakeReader.from_settings(settings, LakeMode.LIVE)
@@ -48,10 +54,16 @@ def ingest_cmd(
         todo, hits, media = service.plan(conn, posts, cfg, model, max_posts or ex.max_posts)
         stats.media_only, stats.cached = media, len(hits)
         est = estimate(todo, ex)
-        console.print(f"read {len(posts)} posts since {start.date()}; {len(hits)} cached, {media} media-only (no text); model {model}")
+        console.print(
+            f"read {len(posts)} posts since {start.date()}; {len(hits)} cached, {media} media-only (no text); model {model}"
+        )
         console.print(est.line())
         if todo and (dry_run or not yes):
-            console.print("[yellow]nothing spent. Re-run with --yes to extract.[/yellow]" if not dry_run else "dry run: nothing called")
+            console.print(
+                "[yellow]nothing spent. Re-run with --yes to extract.[/yellow]"
+                if not dry_run
+                else "dry run: nothing called"
+            )
         elif todo:
             key = settings.openai_api_key
             if key is None:
@@ -69,7 +81,9 @@ def ingest_cmd(
 
 
 @app.command("ledger")
-def ledger_cmd(refresh: Annotated[bool, typer.Option("--refresh/--no-refresh", help="Recompute entries/returns first.")] = True) -> None:
+def ledger_cmd(
+    refresh: Annotated[bool, typer.Option("--refresh/--no-refresh", help="Recompute entries/returns first.")] = True,
+) -> None:
     """Forward record: update the ledger from PIT prices and print the scorecard."""
     from ideation.db.writer import Writer
     from ideation.experts import ledger as led
@@ -95,9 +109,15 @@ def status_cmd() -> None:
     settings = get_settings()
     cfg = _cfg()
     with Writer.from_settings(settings).connect() as conn:
-        n_call = conn.execute("select author, kind, count(*) from ideation.expert_call group by 1, 2 order by 1, 2").fetchall()
-        res = conn.execute("select resolution_method, count(*) from ideation.expert_call_symbol group by 1 order by 1").fetchall()
-        cache = conn.execute("select count(*), coalesce(sum(tokens_in),0), coalesce(sum(tokens_out),0) from ideation.expert_extraction_cache").fetchone()
+        n_call = conn.execute(
+            "select author, kind, count(*) from ideation.expert_call group by 1, 2 order by 1, 2"
+        ).fetchall()
+        res = conn.execute(
+            "select resolution_method, count(*) from ideation.expert_call_symbol group by 1 order by 1"
+        ).fetchall()
+        cache = conn.execute(
+            "select count(*), coalesce(sum(tokens_in),0), coalesce(sum(tokens_out),0) from ideation.expert_extraction_cache"
+        ).fetchone()
         ledger_n = conn.execute("select count(*), count(entry_px) from ideation.expert_signal_ledger").fetchone()
         console.print(f"[bold]{cfg.label}[/bold]; ledger scored from {cfg.ledger_start}")
         console.print("calls:", {f"{a}/{k}": n for a, k, n in n_call} or "none")

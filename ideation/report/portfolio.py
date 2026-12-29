@@ -69,7 +69,9 @@ def weights(ids: pd.Index, scheme: str, mcap: pd.Series) -> pd.Series:
     return capped_cw(m)
 
 
-def series_1y(sets: dict[pd.Timestamp, pd.Series], ret1m: pd.DataFrame, monthly: list[pd.Timestamp], c: dict[str, Any]) -> pd.DataFrame:
+def series_1y(
+    sets: dict[pd.Timestamp, pd.Series], ret1m: pd.DataFrame, monthly: list[pd.Timestamp], c: dict[str, Any]
+) -> pd.DataFrame:
     """Monthly net/gross returns of a June-rebalanced book. ``sets``: June anchor -> weights; ``ret1m``: anchor x security."""
     rows, prev = [], None
     for a in sorted(sets):
@@ -82,12 +84,16 @@ def series_1y(sets: dict[pd.Timestamp, pd.Series], ret1m: pd.DataFrame, monthly:
             pv0 = float(v.sum())
             v = v * (1 + r)
             gross = float(v.sum()) / pv0 - 1
-            rows.append({"month": m, "gross": gross, "cost": cost if k == 0 else 0.0, "turnover": turn if k == 0 else 0.0})
-        prev = (v / v.sum())
+            rows.append(
+                {"month": m, "gross": gross, "cost": cost if k == 0 else 0.0, "turnover": turn if k == 0 else 0.0}
+            )
+        prev = v / v.sum()
     return pd.DataFrame(rows).set_index("month")
 
 
-def series_tranche(sets: dict[pd.Timestamp, pd.Series], ret1m: pd.DataFrame, c: dict[str, Any], tranches: int = 3) -> pd.DataFrame:
+def series_tranche(
+    sets: dict[pd.Timestamp, pd.Series], ret1m: pd.DataFrame, c: dict[str, Any], tranches: int = 3
+) -> pd.DataFrame:
     """Monthly returns of the staggered-tranche book formed from monthly ``sets`` (anchor -> weights)."""
     anchors = sorted(sets)
     rows = []
@@ -95,7 +101,10 @@ def series_tranche(sets: dict[pd.Timestamp, pd.Series], ret1m: pd.DataFrame, c: 
         if i < tranches - 1 or t not in ret1m.index:
             continue
         rt = ret1m.loc[t]
-        parts = [float((sets[anchors[i - j]] * rt.reindex(sets[anchors[i - j]].index).fillna(0.0)).sum()) for j in range(tranches)]
+        parts = [
+            float((sets[anchors[i - j]] * rt.reindex(sets[anchors[i - j]].index).fillna(0.0)).sum())
+            for j in range(tranches)
+        ]
         gross = float(np.mean(parts))
         cost, turn = rebalance_cost(sets[anchors[i - tranches]] if i >= tranches else None, sets[t], c)
         rows.append({"month": t, "gross": gross, "cost": cost / tranches, "turnover": turn / tranches})

@@ -93,7 +93,12 @@ def make_model(cfg: Mapping[str, Any], reg: Registry, feats: Sequence[str], fact
 
 
 def run_learner(
-    panel: LabPanel, master: pd.DataFrame, cfg: Mapping[str, Any], folds: Sequence[Fold], *, design: str,
+    panel: LabPanel,
+    master: pd.DataFrame,
+    cfg: Mapping[str, Any],
+    folds: Sequence[Fold],
+    *,
+    design: str,
     log: Callable[[str], None] = lambda m: None,
 ) -> pd.DataFrame:
     reg, fr = panel.reg, panel.frame
@@ -158,7 +163,9 @@ def pct_rank(s: pd.Series, anchors: pd.Series) -> pd.Series:
     return s.groupby(anchors.to_numpy()).rank(pct=True)
 
 
-def blend_val_price(frame: pd.DataFrame, master: pd.DataFrame, reg: Registry, tactical_scores: pd.DataFrame) -> pd.Series:
+def blend_val_price(
+    frame: pd.DataFrame, master: pd.DataFrame, reg: Registry, tactical_scores: pd.DataFrame
+) -> pd.Series:
     """BLEND_VAL_PRICE: 0.5 rank(P1_UNIFIED_XS) + 0.5 rank(tactical SCR_T0 3M walk-forward OOS score), per anchor.
     Diagnostic origin (audit F8), same-period caveat: the tactical family was chosen on 2014-2025 3M returns."""
     v = pct_rank(fixed_score("P1_UNIFIED_XS", master, reg), frame["anchor"])

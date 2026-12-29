@@ -38,7 +38,9 @@ def build_monthly_fundamental(*, force: bool = False) -> Path:
     feats, _, cov = build_all(store, reg, ucfg, anchors)
     feats.to_parquet(out, index=False)
     cov.to_parquet(out.with_name("fund_monthly_coverage.parquet"), index=False)
-    print(f"built {len(anchors)} anchors, {len(feats)} rows in {time.perf_counter() - t0:.0f}s -> {out}", file=sys.stderr)
+    print(
+        f"built {len(anchors)} anchors, {len(feats)} rows in {time.perf_counter() - t0:.0f}s -> {out}", file=sys.stderr
+    )
     return out
 
 

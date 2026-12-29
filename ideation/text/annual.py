@@ -53,7 +53,20 @@ AGM_WINDOW: Final = (60, 540)
 """Accepted [FY end + lo, FY end + hi] days for a parsed cover-letter / AGM date."""
 
 _M = r"(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
-_MI = {"jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6, "jul": 7, "aug": 8, "sep": 9, "oct": 10, "nov": 11, "dec": 12}
+_MI = {
+    "jan": 1,
+    "feb": 2,
+    "mar": 3,
+    "apr": 4,
+    "may": 5,
+    "jun": 6,
+    "jul": 7,
+    "aug": 8,
+    "sep": 9,
+    "oct": 10,
+    "nov": 11,
+    "dec": 12,
+}
 _D1 = re.compile(rf"\b{_M}\.?\s*(\d{{1,2}})(?:st|nd|rd|th)?\s*,?\s*(20\d\d)\b", re.I)
 _D2 = re.compile(rf"\b(\d{{1,2}})\s*(?:st|nd|rd|th)?\s*(?:day\s+of\s+)?{_M}\.?\s*,?\s*(20\d\d)\b", re.I)
 _D3 = re.compile(r"\b(\d{1,2})[./-](\d{1,2})[./-](20\d\d)\b")
@@ -73,8 +86,7 @@ SECTION_END: Final = re.compile(
     r"business\s+responsibility(?:\s+and\s+sustainability)?\s+report|independent\s+auditors?[’']?s?[’']?\s+report|"
     r"auditors?[’']?s?[’']?\s+report|secretarial\s+audit\s+report|notice\s+of\s+(?:the\s+)?(?:\w+\s+)?annual\s+general\s+meeting|"
     r"(?:standalone\s+|consolidated\s+)?balance\s+sheet\s+as\s+(?:at|on))" + _H, re.M)  # fmt: skip
-AUD_START: Final = re.compile(
-    r"^[ \t]*(?:independent\s+)?auditors?[’']?s?[’']?\s+report" + _H, re.M)
+AUD_START: Final = re.compile(r"^[ \t]*(?:independent\s+)?auditors?[’']?s?[’']?\s+report" + _H, re.M)
 AUD_END: Final = re.compile(
     r"^[ \t]*(?:as\s+per\s+our\s+(?:separate\s+)?report\s+of\s+even\s+date|significant\s+accounting\s+policies|"
     r"notes\s+(?:to|forming\s+part\s+of)\s+(?:the\s+)?(?:standalone\s+|consolidated\s+)?financial\s+statements|"
@@ -85,7 +97,9 @@ RPT_NOTE: Final = re.compile(_NOTE_HEAD + r"related\s+part(?:y|ies)\s+(?:disclos
 CL_NOTE: Final = re.compile(_NOTE_HEAD + r"contingent\s+liabilit(?:y|ies)" + _H, re.M)
 NOTE_ANY: Final = re.compile(_NOTE_HEAD + r"[a-z][a-z ,&'’/()-]{3,80}$", re.M)
 _AUD = {k: re.compile(v, re.M) for k, v in lx.AUDITOR_PATTERNS.items()}
-_MDA_WORDS = re.compile(r"\b(economy|industry|global|outlook|overview|opportunit\w*|threats?|growth|demand|segment|sector)\b")
+_MDA_WORDS = re.compile(
+    r"\b(economy|industry|global|outlook|overview|opportunit\w*|threats?|growth|demand|segment|sector)\b"
+)
 _AUD_BODY = re.compile(r"we\s+have\s+audited|true\s+and\s+fair|basis\s+for\s+(?:qualified\s+)?opinion")
 _RPT_N = re.compile(r"related\s+part(?:y|ies)")
 _CL_N = re.compile(r"contingent\s+liabilit")
@@ -268,9 +282,7 @@ def quality_ok(q: dict[str, Any]) -> bool:
 
 
 def aud_flags(text: str) -> dict[str, Any]:
-    qual = bool(
-        _AUD["qual_head"].search(text) or _AUD["qual_basis"].search(text) or _AUD["qual_except"].search(text)
-    )
+    qual = bool(_AUD["qual_head"].search(text) or _AUD["qual_basis"].search(text) or _AUD["qual_except"].search(text))
     return {
         "aud_qual": int(qual),
         "aud_eom": int(bool(_AUD["eom"].search(text))),
@@ -310,8 +322,11 @@ def extract_annual(pages: list[str]) -> dict[str, Any]:
     aspans = auditor_spans(low)
     out["aud_ok"] = int(bool(aspans))
     out["aud_chars"] = sum(e - s for s, e in aspans)
-    flags = aud_flags("\n".join(low[s:e] for s, e in aspans)) if aspans else dict.fromkeys(
-        ("aud_qual", "aud_eom", "aud_gc", "aud_other_matter", "aud_kam", "aud_kam_n"), None)
+    flags = (
+        aud_flags("\n".join(low[s:e] for s, e in aspans))
+        if aspans
+        else dict.fromkeys(("aud_qual", "aud_eom", "aud_gc", "aud_other_matter", "aud_kam", "aud_kam_n"), None)
+    )
     out.update(flags)
     out["aud_flag"] = (flags["aud_qual"] + flags["aud_eom"] + flags["aud_gc"]) if aspans else None
     # related parties and contingent liabilities (document-wide mention rates + note sizes)
@@ -405,7 +420,12 @@ def _latest_in_window(ds: list[date], fy_end: date, win: tuple[int, int]) -> dat
 
 
 def availability(
-    fiscal_year: int, fy_month: int | None, cover: list[date], agm: list[date], fy_cands: list[date], lag: int = AVAIL_LAG_DAYS
+    fiscal_year: int,
+    fy_month: int | None,
+    cover: list[date],
+    agm: list[date],
+    fy_cands: list[date],
+    lag: int = AVAIL_LAG_DAYS,
 ) -> dict[str, Any]:
     """``available_from = max(fy_end + lag, latest parsed + 1)``; every cover-letter date inside
     [fy_end + 30 d, fy_end + 540 d] and every AGM date inside [fy_end + 60 d, fy_end + 540 d] is a candidate and the
@@ -417,7 +437,9 @@ def availability(
     parsed = max([d for d in (filed, agm_d) if d is not None], default=None)
     cands = [fixed] + ([parsed + timedelta(days=1)] if parsed else [])
     av = max(cands)
-    basis = "lag" if (parsed is None or parsed + timedelta(days=1) <= fixed) else ("agm" if parsed == agm_d else "filed")
+    basis = (
+        "lag" if (parsed is None or parsed + timedelta(days=1) <= fixed) else ("agm" if parsed == agm_d else "filed")
+    )
     lab = label_fy_end(fiscal_year, fy_month if fy_month is not None else ASSUMED_FY_MONTH)
     return {"fy_end": fy_end, "fy_end_src": fy_src, "fy_end_label": lab, "filed_date": filed, "agm_date": agm_d, "parsed_date": parsed,
             "available_from": av, "avail_basis": basis}  # fmt: skip
@@ -495,7 +517,12 @@ def build(
             av.append({"fy_end": None, "fy_end_src": None, "fy_end_label": None, "filed_date": None, "agm_date": None, "parsed_date": None,
                        "available_from": None, "avail_basis": None})  # fmt: skip
     df = pd.concat([df.reset_index(drop=True), pd.DataFrame(av)], axis=1)
-    df["lex_ver"], df["lex_hash"], df["extract_ver"], df["lag_days"] = lx.LEX_AR_V1, lx.lexicon_hash(), EXTRACT_VERSION, lag
+    df["lex_ver"], df["lex_hash"], df["extract_ver"], df["lag_days"] = (
+        lx.LEX_AR_V1,
+        lx.lexicon_hash(),
+        EXTRACT_VERSION,
+        lag,
+    )
     df = df.drop(columns=["cache_key", "cover_dates", "agm_dates", "fy_cands"])
     df = df.sort_values(["company_id", "fiscal_year"]).reset_index(drop=True)
     out_path.parent.mkdir(parents=True, exist_ok=True)

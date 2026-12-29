@@ -74,7 +74,10 @@ class LiveExpertOverlay:
         for r in c.itertuples():
             if r.direction in ov.exclude_directions:
                 action = "exclude"
-            elif r.direction in ov.boost_directions and CONF_RANK.get(str(r.confidence), 0) >= CONF_RANK[ov.boost_min_confidence]:
+            elif (
+                r.direction in ov.boost_directions
+                and CONF_RANK.get(str(r.confidence), 0) >= CONF_RANK[ov.boost_min_confidence]
+            ):
                 action = "boost"
             else:
                 action = "annotate"

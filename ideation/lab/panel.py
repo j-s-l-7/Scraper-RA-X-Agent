@@ -78,7 +78,9 @@ def load_lab_panel(
         q = pd.read_parquet(ld / "quality_monthly.parquet")
         q["anchor"] = _norm(q["anchor"])
         qcols = reg.names(source="features_quality.yaml")
-        frame = frame.merge(q[["anchor", "security_id", *qcols]], on=["anchor", "security_id"], how="left", validate="1:1")
+        frame = frame.merge(
+            q[["anchor", "security_id", *qcols]], on=["anchor", "security_id"], how="left", validate="1:1"
+        )
     for c in reg.broadcast_cols():
         if c in frame.columns:
             frame[c] = frame.groupby("anchor")[c].transform("first")

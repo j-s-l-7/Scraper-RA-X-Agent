@@ -82,11 +82,17 @@ def analyse(
         # invariant that catches a shared-cache or shared-checkpoint bug: identical rows and fold sizes
         n_t = txt.oos.groupby("anchor").size()
         n_c = ctl.oos.groupby("anchor").size()
-        if not n_t.equals(n_c) or not (txt.oos[["anchor", "security_id"]].reset_index(drop=True)
-                                       .equals(ctl.oos[["anchor", "security_id"]].reset_index(drop=True))):
+        if not n_t.equals(n_c) or not (
+            txt.oos[["anchor", "security_id"]]
+            .reset_index(drop=True)
+            .equals(ctl.oos[["anchor", "security_id"]].reset_index(drop=True))
+        ):
             raise AssertionError(f"{spec.trial_id}: text and control arms do not score the same names")
         for fold, info in txt.meta["folds"].items():
-            if info["n_train"] != ctl.meta["folds"][fold]["n_train"] or info["n_test"] != ctl.meta["folds"][fold]["n_test"]:
+            if (
+                info["n_train"] != ctl.meta["folds"][fold]["n_train"]
+                or info["n_test"] != ctl.meta["folds"][fold]["n_test"]
+            ):
                 raise AssertionError(f"{spec.trial_id} fold {fold}: train/test rows differ from its control")
         fk = full.oos.merge(keys.drop_duplicates(), on=["anchor", "security_id"], how="inner")
         fk = fk.assign(label=fk["ret_total"])
@@ -118,7 +124,10 @@ def f(x: Any, nd: int = 3) -> str:
 
 
 def render(res: dict[str, dict[str, Any]], cov: pd.DataFrame, snap_id: str, family_n: int) -> str:
-    out = [f"# MS1-text: 1Y text trials #44-45 on the covered subset (family 1Y-june, N = {family_n}), snapshot {snap_id}", ""]
+    out = [
+        f"# MS1-text: 1Y text trials #44-45 on the covered subset (family 1Y-june, N = {family_n}), snapshot {snap_id}",
+        "",
+    ]
     out += [
         "Covered subset = names with `isna_text == 0` (a visible concall transcript within 200 days of the anchor), "
         "cut BEFORE the rank-gauss transform; target and percentile are computed inside the covered names. Indicative "
@@ -129,9 +138,15 @@ def render(res: dict[str, dict[str, Any]], cov: pd.DataFrame, snap_id: str, fami
         "",
         "## Universe-restricted text coverage (June anchors)",
         "",
-        RP.md(cov.assign(**{"share cur": cov["share cur"].map(lambda x: f"{100 * x:.1f}%"),
-                            "share cur+prev": cov["share cur+prev"].map(lambda x: f"{100 * x:.1f}%"),
-                            "anchor": cov["anchor"].map(str)})),
+        RP.md(
+            cov.assign(
+                **{
+                    "share cur": cov["share cur"].map(lambda x: f"{100 * x:.1f}%"),
+                    "share cur+prev": cov["share cur+prev"].map(lambda x: f"{100 * x:.1f}%"),
+                    "anchor": cov["anchor"].map(str),
+                }
+            )
+        ),
         "",
     ]
     rows = []
@@ -143,9 +158,16 @@ def render(res: dict[str, dict[str, Any]], cov: pd.DataFrame, snap_id: str, fami
                          "delta": f(p["delta"]), "CI90": f"{f(p['ci90'][0])} .. {f(p['ci90'][1])}",
                          "CI95": f"{f(p['ci95'][0])} .. {f(p['ci95'][1])}", "P(delta>0)": f(p["p_gt0"], 2),
                          "years text better": f"{p['pos']}/{p['n']}"})  # fmt: skip
-    out += ["## Does text help on covered names? (mean IC over the counted anchors 2020-2024)", "", RP.md(pd.DataFrame(rows)), ""]
+    out += [
+        "## Does text help on covered names? (mean IC over the counted anchors 2020-2024)",
+        "",
+        RP.md(pd.DataFrame(rows)),
+        "",
+    ]
     for tid, r in res.items():
-        a = pd.DataFrame({"text": r["ic_text"], "control": r["ic_ctrl"], "full model restricted": r["ic_full_restricted"]})
+        a = pd.DataFrame(
+            {"text": r["ic_text"], "control": r["ic_ctrl"], "full model restricted": r["ic_full_restricted"]}
+        )
         a.index = [str(x.date()) + ("" if x in set(r["counted"]) else " (indicative)") for x in a.index]
         out += [f"### {tid}: IC by anchor", "", RP.md(a.round(3).reset_index().rename(columns={"index": "anchor"})), ""]
         fo = pd.DataFrame(r["folds"]).T.reset_index().rename(columns={"index": "test fold"})

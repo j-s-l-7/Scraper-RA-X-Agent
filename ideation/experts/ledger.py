@@ -134,9 +134,13 @@ def render_report(ledger: pd.DataFrame, horizons: tuple[int, ...], min_matured: 
               "|---|---|---|---|---|---|---|---|"]  # fmt: skip
         for c in cards:
             ok = c.n_matured >= min_matured
-            rate = f"{c.hits / c.n_matured:.0%} [{c.lo:.0%}, {c.hi:.0%}]" if c.n_matured and ok else "n/a (insufficient)"
+            rate = (
+                f"{c.hits / c.n_matured:.0%} [{c.lo:.0%}, {c.hi:.0%}]" if c.n_matured and ok else "n/a (insufficient)"
+            )
             ret = "n/a" if c.mean_ret is None else f"{c.mean_ret:+.1%}"
             exc = "n/a" if c.mean_excess is None else f"{c.mean_excess:+.1%}"
-            lines.append(f"| {c.direction} | {c.horizon}M | {c.n_calls} | {c.n_matured} | {ret} | {exc} | {c.hits} | {rate} |")
+            lines.append(
+                f"| {c.direction} | {c.horizon}M | {c.n_calls} | {c.n_matured} | {ret} | {exc} | {c.hits} | {rate} |"
+            )
         lines.append("")
     return "\n".join(lines)

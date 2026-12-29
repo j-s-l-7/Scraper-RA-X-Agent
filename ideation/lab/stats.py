@@ -81,7 +81,11 @@ def mde(sd: float, n: int, alpha_z: float = 1.96, power_z: float = 0.84) -> floa
 def era_summary(ic: pd.Series, month: int = 6, n_boot: int = 10_000) -> dict[str, Any]:
     v = ic.dropna()
     sub = v[[a.month == month for a in v.index]]
-    out: dict[str, Any] = {"n_eras": len(sub), "years": [a.year for a in sub.index], "ic_by_era": [float(x) for x in sub]}
+    out: dict[str, Any] = {
+        "n_eras": len(sub),
+        "years": [a.year for a in sub.index],
+        "ic_by_era": [float(x) for x in sub],
+    }
     if len(sub) >= 2:
         s = ic_summary(sub, 12, 12, n_boot=n_boot)
         out.update({k: s[k] for k in ("mean", "std", "ir", "pct_positive", "ci90")})
@@ -92,7 +96,13 @@ def era_summary(ic: pd.Series, month: int = 6, n_boot: int = 10_000) -> dict[str
     for m in range(1, 13):
         s_ = v[[a.month == m for a in v.index]]
         if len(s_) >= 3:
-            band.append((float(s_.mean()), float((s_ > 0).mean()), float(s_.mean() / s_.std(ddof=1)) if s_.std(ddof=1) > 0 else np.nan))
+            band.append(
+                (
+                    float(s_.mean()),
+                    float((s_ > 0).mean()),
+                    float(s_.mean() / s_.std(ddof=1)) if s_.std(ddof=1) > 0 else np.nan,
+                )
+            )
     if band:
         arr = np.array(band)
         out["band_mean"] = (float(arr[:, 0].min()), float(arr[:, 0].max()))
@@ -177,7 +187,9 @@ def sharpe(x: pd.Series) -> float:
     return float(v.mean() / v.std(ddof=1)) if len(v) > 1 and v.std(ddof=1) > 0 else float("nan")
 
 
-def dsr_families(era_ic: dict[str, pd.Series], legacy_sr: np.ndarray, n_legacy: int = 53) -> dict[str, dict[str, float]]:
+def dsr_families(
+    era_ic: dict[str, pd.Series], legacy_sr: np.ndarray, n_legacy: int = 53
+) -> dict[str, dict[str, float]]:
     """DSR of each trial's era IC series: (a) pool = this lab's trials, N = their count; (b) pool = legacy + lab,
     N = ``n_legacy`` + lab count; (c) effective N = 10 independent bets (audit: 50 trials ~ 10 bets) on pool (b)."""
     lab_sr = {k: sharpe(v) for k, v in era_ic.items() if v.dropna().size >= 3}

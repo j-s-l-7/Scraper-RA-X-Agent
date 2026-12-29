@@ -15,14 +15,18 @@ from ideation.predict.assemble import to_jsonable
 PW_COLUMNS = ["portfolio_id", "company_id", "symbol", "w", "w_prev", "pi", "q", "omega", "mu_bl", "cap", "action"]
 
 
-def previous_portfolio(conn: Any, capital: float, profile: str, horizon: str, before: date) -> tuple[int, pd.Series] | None:
+def previous_portfolio(
+    conn: Any, capital: float, profile: str, horizon: str, before: date
+) -> tuple[int, pd.Series] | None:
     r = conn.execute(
         "select p.portfolio_id from ideation.portfolio p join ideation.run r on r.run_id = p.run_id"
         " where p.capital_inr = %s and p.profile = %s and p.horizon = %s and p.as_of < %s and r.status = 'ok'"
         " order by p.as_of desc, p.portfolio_id desc limit 1", (capital, profile, horizon, before)).fetchone()  # fmt: skip
     if not r:
         return None
-    rows = conn.execute("select company_id, w from ideation.portfolio_weight where portfolio_id = %s", (r[0],)).fetchall()
+    rows = conn.execute(
+        "select company_id, w from ideation.portfolio_weight where portfolio_id = %s", (r[0],)
+    ).fetchall()
     return int(r[0]), pd.Series({int(c): float(w) for c, w in rows}, dtype=float)
 
 
@@ -37,7 +41,11 @@ def write_portfolio(conn: Any, run_id: int, as_of: date, profile: str, horizon: 
     rows = []
     for cid, r in holdings.iterrows():
         prev = float(w_prev.get(cid, 0.0)) if w_prev is not None else None
-        action = "Buy" if not prev else ("Add" if r["weight"] > 1.25 * prev else "Trim" if r["weight"] < 0.75 * prev else "Hold")
+        action = (
+            "Buy"
+            if not prev
+            else ("Add" if r["weight"] > 1.25 * prev else "Trim" if r["weight"] < 0.75 * prev else "Hold")
+        )
         rows.append((pid, int(cid), r["symbol"], float(r["weight"]), prev, float(r["pi"]), float(r["q"]), float(r["omega"]),
                      float(r["mu_bl"]), float(r["cap"]), action))  # fmt: skip
     conn.copy_rows("ideation.portfolio_weight", PW_COLUMNS, rows)

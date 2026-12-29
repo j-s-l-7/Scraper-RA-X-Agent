@@ -80,7 +80,7 @@ def implied_roe(pb: float, coe: float) -> float:
 def one_year_change(pe: pd.Series) -> pd.Series:
     """Ratio of each weekly multiple to the one a year before (within ten days of it). Index: dates."""
     pe = pe.dropna()
-    day = pd.to_datetime(pe.index)
+    day = pd.DatetimeIndex(pd.to_datetime(pe.index)).as_unit("us")
     old = pd.DataFrame({"at": day + pd.Timedelta(days=364), "old": pe.to_numpy()})
     new = pd.DataFrame({"at": day, "new": pe.to_numpy()})
     m = pd.merge_asof(new, old, on="at", tolerance=pd.Timedelta(days=10), direction="nearest")
@@ -91,7 +91,7 @@ def scenarios(pe_now: float, growths: np.ndarray, rerate: np.ndarray, usual: flo
     """Next year's change in value per share: growth in earnings per share and the change in the multiple, each at the
     lower quartile, middle or upper quartile of the company's own record. The multiple starts from today's, because
     an old higher multiple coming back is a hope, not a poor case. Rows: name, growth, multiple, change in value."""
-    g = np.clip(np.quantile(growths, [0.25, 0.5, 0.75]), -40, 60)
+    g = np.quantile(growths, [0.25, 0.5, 0.75])
     k = np.clip(np.quantile(rerate, [0.25, 0.75]), 0.5, 1.6)
     cases = [
         ("Poor year", g[0], pe_now * min(k[0], 1.0)),
@@ -253,6 +253,14 @@ def _scenarios(c: Company, s: Section) -> None:
         why = "needs a profit now, six years of earnings growth and four years of P/E history"
         s.add("up", "Scenarios for the next year", None, reason=why)
         return
+    if np.quantile(g, 0.25) < -40 or np.quantile(g, 0.75) > 60:
+        s.add(
+            "up",
+            "Scenarios for the next year",
+            None,
+            reason="earnings swing too widely for this arithmetic to mean anything",
+        )
+        return
     rows = scenarios(pe, g, turn.to_numpy(), float(past.median()))
     a, own = c.ctx.as_of, "own quartiles: yearly growth in earnings per share, one-year changes in P/E"
     cols = ["Case", "Growth in earnings per share", "P/E", "Change in value"]
@@ -270,20 +278,7 @@ def _scenarios(c: Company, s: Section) -> None:
     )
     for key, i in (("down", 0), ("mid", 1), ("up", 2), ("usual", 3)):
         s.add(key, f"{rows[i][0]}: change in value", rows[i][3], "%+", a, own)
-    if rows[0][3] < 0 < rows[2][3]:
-        s.add(
-            "skew",
-            "Gain in the good year for each unit of loss in the poor year",
-            rows[2][3] / -rows[0][3],
-            "ratio",
-            a,
-            own,
-        )
-        s.say(
-            "On its own record, a poor year from here means {val.down} and a good year {val.up}: "
-            "{val.skew} of gain for each "
-            "unit of loss."
-        )
+    s.say("On its own record, a poor year from here means {val.down} and a good year {val.up}.")
 
 
 def _checks(s: Section, lender: bool) -> None:
@@ -315,17 +310,6 @@ def _checks(s: Section, lender: bool) -> None:
     elif fcf is not None and fcf < 0:
         s.check(
             "fcf", "No free cash flow", "bad", "{val.fcf_yield} of market value a year on average over three years", 1
-        )
-    skew = g("skew")
-    if skew is not None and (skew >= 2 or skew <= 0.5):
-        s.check(
-            "skew",
-            "More to gain than to lose on its own record"
-            if skew >= 2
-            else "More to lose than to gain on its own record",
-            "good" if skew >= 2 else "bad",
-            "good case {val.up}, poor case {val.down}",
-            1,
         )
 
 

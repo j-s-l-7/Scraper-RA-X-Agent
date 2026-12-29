@@ -468,6 +468,19 @@ AGENT_NAME_CHANGES = NamedQuery(
     doc="Former company names by ticker, for name resolution.",
 )
 
+AGENT_PRICE_NOTICES = NamedQuery(
+    "agent_price_notices",
+    "select n.symbol, n.ex_date, n.purpose, b.open::float8 as open from (select distinct symbol, ex_date, purpose"
+    " from equity.nse_corp_action where ex_date >= %(since)s"
+    " and purpose ~* 'bonus|spl|sub-?\\s?di|demerg') n"
+    " left join lateral (select x.open from equity.nse_bhav_full x where n.purpose ~* 'demerg'"
+    " and x.symbol = n.symbol and x.date between n.ex_date and n.ex_date + 14"
+    " order by x.date, x.turnover_lacs desc nulls last limit 1) b on true"
+    " order by n.ex_date, n.symbol, n.purpose",
+    sources=("equity.nse_corp_action", "equity.nse_bhav_full"),
+    doc="NSE's bonus, split and demerger notices, with the first opening price after a demerger. ~900 rows.",
+)
+
 AGENT_SNAPSHOTS = NamedQuery(
     "agent_snapshots",
     "select distinct on (company_id) company_id, as_of, market_cap_cr::float8, price::float8, high_52w::float8,"

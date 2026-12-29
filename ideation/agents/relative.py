@@ -79,8 +79,11 @@ def model(c: Company) -> Section:
             )
             s.add(f"conviction_{k}", f"Conviction, {words}", str(i["conviction"]), "", a, src)
             s.say(f"It is on the {{model.list_{k}}} for {words}; conviction {{model.conviction_{k}}}.")
-        _rank_check(s, k, words, 100 * float(r["rank_pct"]), bool(r["ood"]))
+        _rank_check(s, k, words, 100 * float(r["rank_pct"]), bool(r["ood"]) or bool(c.price_events))
         _inputs(c, s, h, words)
+    if c.price_events:
+        s.say("The model read this share's prices without the correction named in the data notes, so its "
+              "rank is shown but not judged.")  # fmt: skip
     _evidence(c, s)
     return s
 

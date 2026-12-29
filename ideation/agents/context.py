@@ -156,6 +156,13 @@ class Company:
     def name(self) -> str:
         return str(self.row["name"])
 
+    @cached_property
+    def price_events(self) -> dict[str, pd.Series]:
+        """Demergers, corrected notices and unexplained moves of the last year, by kind (``agents/actions.py``)."""
+        since = self.ctx.as_of - timedelta(days=365)
+        found = {k: self.ctx.base.prices.event(self.id, k, since) for k in ("demerger", "notice", "odd")}
+        return {k: v for k, v in found.items() if v is not None}
+
     @property
     def lender(self) -> bool:
         return bool(self.row["lender"])

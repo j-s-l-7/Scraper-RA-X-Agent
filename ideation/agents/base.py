@@ -20,7 +20,7 @@ from ideation.lake import queries as Q
 from ideation.lake.adapter import LakeMode, LakeReader
 from ideation.lake.classification import repair_classification
 
-VERSION = "2"
+VERSION = "3"
 FACT_BLOCK = 600
 
 
@@ -81,7 +81,9 @@ def build(settings: Any, *, log: Any = lambda msg: None) -> Base:
     store = PitStore(snap.snapshot_dir, mode="live")
     as_of = store.calendar.good[-1].astype(object)
     t0 = time.perf_counter()
-    px = prices.build(store.as_of(as_of, record=False))
+    with LakeReader.from_settings(settings, LakeMode.LIVE).session() as ses:
+        notices = ses.copy_arrow(Q.AGENT_PRICE_NOTICES, {"since": as_of - timedelta(days=5 * 366 + 30)}).to_pandas()
+    px = prices.build(store.as_of(as_of, record=False), notices=notices)
     log(f"prices {time.perf_counter() - t0:.0f} s")
     with LakeReader.from_settings(settings, LakeMode.LIVE).session() as ses:
         info = repair_classification(ses.copy_arrow(Q.AGENT_DIRECTORY).to_pandas()).rename(

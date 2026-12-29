@@ -102,13 +102,21 @@ def scenarios(pe_now: float, growths: np.ndarray, rerate: np.ndarray, usual: flo
     return [[n, float(a), float(m), 100 * ((1 + a / 100) * m / pe_now - 1)] for n, a, m in cases]
 
 
+SPLIT_OFF = "the accounts still include a business that was separated in the last year"
+
+
 def valuation(c: Company) -> Section:
     s, a = Section("val", "Valuation"), c.ctx.as_of
     src = f"last close and {SRC}, {c.basis}"
     for m in ("pe", "pb", "ps", "ev_ebitda", "fcf_yield", "div_yield", "peg"):
         spec = METRICS[m]
         if spec.lenders or not c.lender:
-            s.add(m, spec.label, c.number(m), spec.unit, a, src, reason="no positive figure to divide by")
+            s.add(m, spec.label, c.number(m), spec.unit, a, src, reason=SPLIT_OFF if "demerger" in c.price_events else
+                  "no positive figure to divide by")  # fmt: skip
+    if "demerger" in c.price_events:
+        s.say("A business left the company in the last year, so the price is for a smaller company than the accounts "
+              "describe. No multiple is shown until four quarters without it have been reported.")  # fmt: skip
+        return s
     _history(c, s)
     if c.lender:
         _priced_in_lender(c, s, src)

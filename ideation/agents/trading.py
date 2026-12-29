@@ -142,6 +142,9 @@ def technicals(c: Company) -> Section:
             "pp+",
             "NSE bhavcopy",
         )
+    if "odd" in c.price_events:
+        s.say("A large one-day price move has no notice that explains it, so returns and trend are not judged.")
+        return s
     _technical_reading(s, last, mc)
     return s
 

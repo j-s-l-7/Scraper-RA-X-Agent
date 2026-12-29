@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """The verdict drawn from the other sections, and what the reader should know about the data behind it.
 
 The verdict is a rule, not an opinion: every check has a sign and a weight, and the balance of them is reported with
@@ -141,6 +142,22 @@ DOCS = (("annual_report", "Annual reports"), ("concall_transcript", "Earnings ca
         ("concall_ppt", "Investor presentations"), ("credit_rating", "Rating rationales"))  # fmt: skip
 
 
+def _price_events(c: Company, s: Section) -> None:
+    src = "NSE notices and prices"
+    for kind, e in c.price_events.items():
+        s.add(f"{kind}_day", {"demerger": "Business separated on", "notice": "Bonus or split corrected on",
+                              "odd": "Unexplained price move on"}[kind], e["day"], "date", e["day"], src)  # fmt: skip
+        s.add(f"{kind}_move", "Price change that day before correction", 100 * (e["factor"] - 1), "%+", e["day"], src)
+    if "demerger" in c.price_events:
+        s.say("A business was separated on {data.demerger_day}; earlier prices are restated by that day's opening price, "
+              "and multiples are left out.")  # fmt: skip
+    if "notice" in c.price_events:
+        s.say("Prices before {data.notice_day} are restated for a bonus or split that the data vendor recorded "
+              "only in part.")  # fmt: skip
+    if "odd" in c.price_events:
+        s.check("odd", "A price move without an explanation", "neutral", "{data.odd_move} on {data.odd_day}", 2)
+
+
 def data_quality(c: Company, d: Dossier) -> Section:
     s, a = Section("data", "Data behind this"), c.ctx.as_of
     s.add("price_day", "Prices to", a, "date", a, "exchange files")
@@ -156,6 +173,7 @@ def data_quality(c: Company, d: Dossier) -> Section:
         s.add("year", "Latest full year", fy(c.years.index[-1]), "", c.years.index[-1], "company accounts")
     s.add("years", "Years of accounts", len(c.years), "n", None, "company accounts")
     s.say("Figures use {data.basis} accounts to {data.quarter} and {data.year}, and prices to {data.price_day}.")
+    _price_events(c, s)
     docs = c.rows("documents")
     if len(docs):  # the catalogue also lists files that are no longer, or not yet, on disk
         root = Path(c.ctx.settings.documents_root)

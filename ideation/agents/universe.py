@@ -7,6 +7,7 @@ no meaning are absent, never zero or negative: P/E of a loss, growth from a loss
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any
 
 import numpy as np
@@ -174,6 +175,11 @@ def latest_balance(rows: pd.DataFrame, ids: np.ndarray) -> tuple[pd.DataFrame, p
     ), last.reindex(ids)
 
 
+DEMERGER_HIDES = ("pe", "pb", "ps", "ev_ebitda", "fcf_yield", "div_yield")
+ODD_HIDES = ("ret_1m", "ret_3m", "ret_6m", "ret_12m", "dist_high", "vol_1y")
+"""Measures that would mislead: left out of tables, screens and group medians, and named as gaps on the page."""
+
+
 def market_value(snap: pd.DataFrame, prices: Prices, ids: np.ndarray) -> pd.Series:
     """Market value at the anchor's close: the page's market value moved by the price change since the page was read."""
     s = snap.drop_duplicates("company_id").set_index("company_id")
@@ -193,7 +199,9 @@ def market_value(snap: pd.DataFrame, prices: Prices, ids: np.ndarray) -> pd.Seri
         else:  # read after the anchor: use the price printed on the page
             base = row["price"]
         if np.isfinite(base) and base > 0:
-            out[cid] = float(row["market_cap_cr"]) * float(px.iloc[-1]) / float(base)
+            left = prices.event(cid, "demerger")  # the company is smaller once a business has left it
+            gone = float(left["factor"]) if left is not None and np.datetime64(left["day"], "D") > day else 1.0
+            out[cid] = float(row["market_cap_cr"]) * float(px.iloc[-1]) / float(base) * gone
     return pd.Series(out, dtype=float).reindex(ids)
 
 
@@ -329,6 +337,12 @@ def build_table(
         **holdings(own, ids),
         **price_metrics(prices, ids),
     }
+    split_off = [prices.event(i, "demerger", prices.anchor - timedelta(days=365)) for i in ids]
+    odd = [prices.event(i, "odd") for i in ids]
+    for k in DEMERGER_HIDES:  # four quarters of accounts still contain the business that left
+        t[k] = np.where([x is not None for x in split_off], np.nan, t[k])
+    for k in ODD_HIDES:
+        t[k] = np.where([x is not None for x in odd], np.nan, t[k])
     t["peg"] = np.where(t["eps_cagr3"] > 0, ratio(t["pe"], t["eps_cagr3"]), np.nan)
     df = pd.DataFrame({k: t[k] for k in METRICS})
     for k, m in METRICS.items():
@@ -342,6 +356,9 @@ def build_table(
         "np_q": q.at("core", 0), "np_q4": q.at("core", 4), "net_worth": net_worth,
         "page_pe": sn["pe"].to_numpy(dtype=float),
         "page_mcap": sn["market_cap_cr"].to_numpy(dtype=float), "page_date": sn["as_of"].to_numpy(),
+        "demerged": [None if x is None else x["day"] for x in split_off],
+        "odd_day": [None if x is None else x["day"] for x in odd],
+        "odd_move": [np.nan if x is None else (x["factor"] - 1) * 100 for x in odd],
         "years": a.ok.sum(axis=1), "quarters": q.ok.sum(axis=1),
     }  # fmt: skip
     return pd.concat([info.reset_index(drop=True), pd.DataFrame(extra), df], axis=1).set_index("company_id")

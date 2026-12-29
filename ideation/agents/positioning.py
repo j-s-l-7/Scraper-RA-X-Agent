@@ -49,6 +49,8 @@ def basis_fault(vendor: float | None, own: float | None, estimate: float | None,
         if not SAME_BASIS[0] <= ratio <= SAME_BASIS[1]:
             return "the vendor's last-year earnings per share do not match the company's accounts"
         return None
+    if estimate is not None and own is not None and own >= 1 and not 0.2 <= estimate / own <= 5:
+        return "the estimate is implausible against the company's last earnings per share"
     if estimate is not None and price and estimate > 0 and not 2 <= price / estimate <= 500:
         return "the estimate is implausible against the share price"
     return None
@@ -173,7 +175,7 @@ def _earnings(c: Company, s: Section, get, days, add, price: float | None, own: 
     s.say(
         "For next year the highest and lowest estimates are {expectations.spread_fy1} apart, as a share of the consensus."
     )
-    _revision_check(s, moved[0] if moved else None, up if counted else None, down if counted else None)
+    _revision_check(s, moved, up if counted else None, down if counted else None)
 
 
 def _revision(s: Section) -> tuple[str, str] | None:
@@ -186,14 +188,17 @@ def _revision(s: Section) -> tuple[str, str] | None:
     return None
 
 
-def _revision_check(s: Section, key: str | None, up: float | None, down: float | None) -> None:
+def _revision_check(s: Section, moved: tuple[str, str] | None, up: float | None, down: float | None) -> None:
     """Raised or cut only when the consensus moved and more estimates moved the same way: a consensus also moves
     when an analyst joins or leaves."""
-    if key is None or up is None or down is None or (s.get("analysts") or 0) < MIN_ANALYSTS:
+    if moved is None or up is None or down is None or (s.get("analysts") or 0) < MIN_ANALYSTS:
         return
-    change = s.get(key)
+    key, since = moved
+    change, month = s.get(key), s.get("chg30_fy1")
+    if month is not None and abs(month) >= 1 and month * change < 0:
+        return  # the last month has gone the other way
     weight = 3 if abs(change) >= 8 else 2
-    text = f"next year's consensus {{expectations.{key}}}; estimates raised in a month: {{expectations.up}}, lowered: {{expectations.down}}"
+    text = f"next year's consensus {{expectations.{key}}} since {since}; estimates raised in a month: {{expectations.up}}, lowered: {{expectations.down}}"
     if change >= REVISION and up >= max(2, LEAD * down):
         s.check("raised", "Analysts are raising estimates", "good", text, weight)
     elif change <= -REVISION and down >= max(2, LEAD * up):
@@ -250,9 +255,9 @@ VERBS = {"Sale": "sold", "Purchase": "bought", "Acquisition": "bought"}
 OTHER = {"Gift": "gift", "Other": "other transfer", "Conversion": "conversion", "Exercise": "options exercised",
          "Disposition": "other transfer"}  # fmt: skip
 CORE = re.compile(r"promoter|director|chairman|chief|officer|executive|president", re.I)
-PRICE_BANDS = ((0.007, 0.016), (0.85, 1.15))
-"""The row's price over the day's close when it was a market price: the feed quotes dollars (about 1/95), and the
-second band covers rupees should it ever change."""
+PRICE_BANDS = ((0.0095, 0.012), (0.9, 1.1))
+"""The row's price over the day's close when it was a market price: the feed quotes dollars (83 to 105 rupees
+each), and the second band covers rupees should it ever change."""
 BUY_PCT, SELL_PCT = 0.1, 0.5
 """Net market buying or selling, percent of market value, from which it counts. Buying is rarer, so it counts sooner."""
 MOVE_PP = 0.5
@@ -274,10 +279,6 @@ def classify_trades(rows: pd.DataFrame, mcap: float | None) -> pd.DataFrame:
     t["what"] = verb.map(VERBS).fillna(verb.map(OTHER)).fillna("nature not stated")
     t["core"] = t["position"].fillna("").astype(str).str.contains(CORE)
     t = t.assign(near=near).drop_duplicates(["insider", "start_date", "what", "shares"])
-    trust = t["insider"].fillna("").astype(str).str.contains(r"\btrust\b", case=False) & t["what"].isin(
-        ["sold", "bought"]
-    )
-    t.loc[trust, "what"] = "family or trust transfer"
     side = t["what"].map({"sold": -1, "bought": 1}).fillna(0).astype(int)
     t.loc[(side != 0) & ~t["near"], "what"] = "off-market or unpriced"
     side = side.where(t["near"] & t["cr"].notna(), 0)
@@ -291,7 +292,15 @@ def classify_trades(rows: pd.DataFrame, mcap: float | None) -> pd.DataFrame:
         )
         if twin.any():
             t.loc[[i, *t.index[twin]], "what"] = "transfer between holders"
-    side = side.where(t["what"] != "transfer between holders", 0)
+    # a trust is a party to a family arrangement, and so is every promoter who deals on the same day
+    trust = t["insider"].fillna("").astype(str).str.contains(r"\btrust\b", case=False) & verb.loc[t.index].isin(VERBS)
+    t.loc[trust, "what"] = "family or trust transfer"
+    moved = set(t.loc[t["what"].isin(["family or trust transfer", "transfer between holders"]), "start_date"])
+    promoter = t["position"].fillna("").astype(str).str.contains("promoter", case=False)
+    t.loc[(side != 0) & promoter & t["start_date"].isin(moved) & t["what"].isin(["sold", "bought"]), "what"] = (
+        "family or trust transfer"
+    )
+    side = side.where(t["what"].isin(["sold", "bought"]), 0)
     volume = pd.to_numeric(t["volume"], errors="coerce")
     block = (side != 0) & ((t["shares"] > volume.fillna(0)) | ((side > 0) & (t["cr"] > 0.05 * (mcap or np.inf))))
     t.loc[block, "what"] = "block too large for the market"
@@ -382,10 +391,12 @@ def _trades(c: Company, s: Section, own: Section) -> None:
                 FEED,
             )
     if (s.get("buyers") or 0) + (s.get("sellers") or 0):
-        s.say("In the past year promoters and directors bought {insiders.bought} and sold {insiders.sold} near the market price "
+        s.say("In the past year people the feed lists as promoters or directors bought {insiders.bought} and sold {insiders.sold} near the market price "
               "(people buying: {insiders.buyers}; selling: {insiders.sellers}).")  # fmt: skip
     else:
-        s.say("No promoter or director trade near the market price is listed for the past year.")
+        s.say(
+            "No trade near the market price by anyone the feed lists as a promoter or director appears for the past year."
+        )
     s.say(
         "Listed transactions: {insiders.trades}; not counted as market trades (gifts, transfers, blocks or unpriced): {insiders.skipped}."
     )
@@ -454,17 +465,15 @@ def holder_moves(rows: pd.DataFrame) -> tuple[date, date, list[list]] | None:
     if rows.empty:
         return None
     r = rows[rows["period_end"].map(quarter_end) & rows["pct"].notna()]
-    ends = sorted(set(r["period_end"]))[-2:]
+    ends = sorted(set(r["period_end"]))
+    size = r.groupby("period_end")["holder_id"].nunique()
+    while len(ends) >= 2 and size[ends[-1]] < 0.5 * size[ends[-2]]:  # a filing that is only partly loaded
+        ends.pop()
+    ends = ends[-2:]
     if len(ends) < 2 or (ends[1] - ends[0]).days > 100:
         return None
-    before, after = (
-        r[r["period_end"] == e]
-        .groupby("holder_id")
-        .agg(name=("name", "first"), cat=("category", "first"), pct=("pct", "sum"))
-        for e in ends
-    )
-    if len(after) < 0.5 * len(before):  # a filing that is only partly loaded
-        return None
+    before, after = (r[r["period_end"] == e].groupby("holder_id").agg(name=("name", "first"), cat=("category", "first"),
+                     pct=("pct", "sum")) for e in ends)  # fmt: skip
     out = []
     for h in sorted(set(before.index) | set(after.index)):
         x = before.loc[h] if h in before.index else None
@@ -498,7 +507,7 @@ def _named_holders(c: Company, s: Section, a: date) -> None:
               "{insiders.h_cut}; newly listed: {insiders.h_new}; no longer listed: {insiders.h_gone}.")  # fmt: skip
         s.tables.append(Table("holders", "Named holders who moved", ["Holder", "Type", "Before", "After", "What"], moves[:12],
                               ["text", "text", "%", "%", "text"], now, src,
-                              "small holders are not named, so leaving the list can mean falling below the line; a fund house that changed the name it files under is left out"))  # fmt: skip
+                              "small holders are not named, so leaving the list can mean falling below the line; where the stakes match, one fund house filing under a new name is left out"))  # fmt: skip
     else:
         s.say("No named holder moved by half a point or more between {insiders.q_then} and {insiders.q_now}.")
 
@@ -556,8 +565,10 @@ def derivatives(c: Company) -> Section:
     for days, key, label in ((7, "1w", "a week"), (30, "1m", "a month")):
         earlier = [d for d in oi.index if d <= day - timedelta(days=days)]
         then = max(earlier) if earlier else None
+        rolled = key == "1w" and then is not None and any(then <= e <= day for e in set(fut["expiry"]))
         px_now, px_then = (adj[adj.index <= np.datetime64(d, "D")] if d else adj.iloc[:0] for d in (day, then))
         reason = ("no futures data that far back" if then is None
+                  else "a monthly expiry falls in between" if rolled
                   else "a split or bonus in between changes the share count" if any(then < x <= day for x in splits)
                   else "a business was separated in between" if (e := c.price_events.get("demerger")) and then < e["day"] <= day
                   else "")  # fmt: skip

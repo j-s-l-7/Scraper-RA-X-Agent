@@ -108,14 +108,14 @@ def row(who: str, verb: str, shares: float, day: date = date(2026, 12, 1), posit
 def test_only_market_trades_count() -> None:
     t = P.classify_trades(
         trades(
-            row("A", "Acquisition", 100_000),
-            row("A", "Acquisition", 100_000),  # listed twice
+            row("A", "Acquisition", 100_000, date(2026, 12, 10)),
+            row("A", "Acquisition", 100_000, date(2026, 12, 10)),  # listed twice
             row("B", "Sale", 50_000),
             row("C", "Acquisition", 50_000),  # the other side of B: a transfer
             row("D", "Gift", 70_000),
             row("E", "Sale", 60_000, usd=1e-6),  # not a market price
             row("F", "Acquisition", 90_000_000),  # more than the market traded
-            row("G Family Trust", "Acquisition", 80_000),
+            row("G Family Trust", "Acquisition", 80_000, date(2026, 11, 2)),  # its own day
             (date(2026, 12, 2), "H", None, None, 10.0, np.nan, np.nan, np.nan),
         ),
         mcap=1000.0,
@@ -123,6 +123,20 @@ def test_only_market_trades_count() -> None:
     assert len(t) == 8
     counted = t[t["side"] != 0]
     assert counted["insider"].tolist() == ["A"] and counted["cr"].iloc[0] == pytest.approx(1.0)  # 1 lakh x Rs 100
+
+
+def test_a_family_trust_day_is_not_buying_or_selling() -> None:
+    day = date(2025, 12, 29)
+    t = P.classify_trades(
+        trades(
+            row("Nirav Trust", "Acquisition", 1_450_000, day),
+            row("Sanjiv Trust", "Acquisition", 131_000, day),
+            row("Bajaj (S)", "Sale", 127_000, day),  # not the same size as any one leg
+            row("K", "Sale", 5_000, date(2026, 6, 1)),
+        ),
+        mcap=1e6,
+    )
+    assert t.loc[t["side"] != 0, "insider"].tolist() == ["K"]
 
 
 def test_insider_check_is_not_counted_twice() -> None:
@@ -136,6 +150,14 @@ def test_insider_check_is_not_counted_twice() -> None:
     assert not P.insiders(Co(frames), own).checks
     empty = P.insiders(Co(), Section("own", "Owners"))
     assert empty.get("trades") is None and not empty.checks
+
+
+def test_estimate_against_own_earnings_and_the_other_window() -> None:
+    assert P.basis_fault(None, 8.0, 900.0, 1000.0) and P.basis_fault(None, 8.0, 20.0, 1000.0) is None
+    rows = estimates(11.0, 10.0, up=4, down=1)
+    month = rows[rows["ago"] == 60].assign(ago=30, as_of=date(2026, 12, 2))
+    month.loc[month["field"] == "avg", "value"] *= 1.2  # a month ago higher than now: the last month went down
+    assert not P.expectations(Co({"estimates": pd.concat([rows, month])})).checks
 
 
 def test_named_holder_moves() -> None:
@@ -152,6 +174,8 @@ def test_named_holder_moves() -> None:
     assert [(m[0], m[4]) for m in moves] == [("Beta", "no longer listed"), ("Gamma", "newly listed"),
                                              ("Alpha Fund", "added")]  # fmt: skip
     assert P.holder_moves(df[df["period_end"] == q2]) is None
+    partial = pd.concat([df, pd.DataFrame([(date(2026, 12, 31), 1, "Alpha Fund", "dii", 9.0)], columns=df.columns)])
+    assert P.holder_moves(partial)[:2] == (q1, q2)
 
 
 def test_build_up_names_and_derivatives() -> None:
@@ -171,6 +195,9 @@ def test_build_up_names_and_derivatives() -> None:
     assert s.get("expiry") == expiries[1] and s.get("premium_year") == pytest.approx(365 / 28)
     assert s.get("pcr") is None  # no call positions
     assert s.get("oi_1m") is None
+    c.frames["futures"].loc[c.frames["futures"]["expiry"] == expiries[0], "expiry"] = date(2026, 12, 24)
+    rolled = P.derivatives(c)
+    assert rolled.get("oi_1w") is None and any("expiry" in g.reason for g in rolled.gaps)
     assert [c.status for c in s.checks] == ["neutral"] and not H.scored(s.checks[0])
     rendered(s)
     assert H.scored(Check("insiders.buying", "x", "good"))

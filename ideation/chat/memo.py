@@ -23,8 +23,12 @@ FOCUS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"quality|accounting|beneish|piotroski|roe\b|roce\b|return on", ("qual",)),
     (r"promoter|shareholding|holding|institution|fii|dii|bulk deal|block deal", ("own",)),
     (r"insider|promoters? (?:buy|sell|bought|sold)|mutual funds?|large holders?", ("insiders", "own")),
-    (r"analysts?|estimates?|consensus|expect|target price|price target", ("expectations",)),
-    (r"futures|options|derivative|open interest|put.?call|f&o", ("derivatives",)),
+    (r"analysts?|estimates?|consensus|expectations?|target price|price target", ("expectations",)),
+    (
+        r"futures|(?:call|put|stock) options?\b|options? (?:data|chain|positions?)|derivatives?|open interest|"
+        r"put.?call|f&o",
+        ("derivatives",),
+    ),
     (r"technical|chart|trend|rsi|macd|bollinger|moving average|momentum|support|resistance|breakout", ("tech",)),
     (r"peer|compet|rival|versus its|against its|sector|industry", ("peers", "sector")),
     (

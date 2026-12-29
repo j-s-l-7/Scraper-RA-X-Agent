@@ -124,7 +124,9 @@ def load_context(ses: Any, settings: Any, base: Base, ids: list[int], today: dat
     until = max(a, today)
     f["estimates"] = get(Q.AGENT_ESTIMATES, ids=ids, today=today, since=today - timedelta(days=45))
     f["insiders"] = get(Q.AGENT_INSIDERS, ids=ids, since=a - timedelta(days=365), until=a)
-    f["holders"] = get(Q.AGENT_HOLDERS, ids=ids, since=a - timedelta(days=300), until=a)
+    # filings are dated by their quarter end, and a few for the running quarter are already in
+    quarter_end = date(today.year + (today.month > 9), (today.month + 2) // 3 * 3 % 12 + 1, 1) - timedelta(days=1)
+    f["holders"] = get(Q.AGENT_HOLDERS, ids=ids, since=a - timedelta(days=300), until=quarter_end)
     f["funds"] = get(Q.AGENT_FUNDS, ids=ids, since=a - timedelta(days=200), until=until)
     f["fund_houses"] = get(Q.AGENT_FUND_HOUSES)
     for key, q in (("futures", Q.AGENT_FUTURES), ("spot", Q.AGENT_SPOT)):

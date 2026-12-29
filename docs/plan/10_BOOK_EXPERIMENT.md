@@ -92,3 +92,33 @@ fewer than 0 / 35 / 50% of the industry group's shares are above their 200-day a
 period: a setting is called steady only if its sign against the alternative is the same in all three. A warning rule is kept
 if it does not cost more than one point a year, because the owner asked for it; it is called an improvement only if it is
 steady and significant. This is the last round on these months: more rounds on the same data would find luck.
+
+Second round, result: no book passes. The owner's mix costs 1.5 points a year against 9/8/8 places (90% interval -0.2 to 3.1)
+and 18/4/3 costs a further 2.8. Leaving out cyclical small companies costs 0.7 (not steady) with smaller falls. The group
+warning at 35% costs 0.4 and is kept at the owner's request; at 50% it costs 1.2. The market warning costs 1.3 to 1.9 and is
+not used. Every version lagged the benchmark in the last third (Jan 2022 to Apr 2025).
+
+## How few names? (30 Dec 2026, at the owner's request; described, not selected on)
+
+Large and mid companies only, equal parts, no more than 1 to 6 per industry group with the count:
+
+| Names | Beat the typical share after a year | Lost money after a year | Return a year | Worst fall | Last third against the benchmark |
+|---|---|---|---|---|---|
+| 1 | 61% | 33% | 7.1% | -77% | -27 |
+| 3 | 57% | 33% | 16.2% | -47% | -20 |
+| 5 | 59% | 32% | 18.4% | -40% | -11 |
+| 10 | 60% | 32% | 30.1% | -28% | +3 |
+| 25 | 57% | 32% | 25.7% | -25% | +2 |
+
+The first name is right no more often than the tenth; fewer names add risk, not accuracy. The book holds ten, and the five
+strongest are marked when bought so that the forward record can compare them.
+
+# Third round (written before it was run): do the foreign agents know anything?
+
+For every month, the share of foreign companies in the same trade that are below both their 50-day and 200-day averages, from
+their own price files up to the last completed session before the decision. **Fixed:** ten large and mid names (at most four
+mid), equal parts, at most three per group, enters above 0.75, leaves below 0.70. **Eight books:** purchases refused when the
+Indian group warns (under 35% above the 200-day average) yes/no · when the foreign trade warns (over 50% falling) yes/no ·
+stop yes/no. The foreign veto is used if it does not cost more than one point a year; it is called an improvement only if
+significant and of the same sign in all three thirds. The foreign companies are today's most traded ones, so failed companies
+are missing from the past shares; that makes past warnings slightly too rare.

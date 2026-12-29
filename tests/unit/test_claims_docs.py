@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Annual report, presentation, language model merge and the assembled section, on invented documents."""
 
 from datetime import date
@@ -191,3 +192,20 @@ def test_an_old_transcript_is_stated_as_a_gap():
 def test_peer_talk_gives_one_sentence_per_topic_from_the_latest_call():
     got = section.peer_talk(catalog(), read, date(2026, 9, 30), ["demand", "exports"])
     assert [q.topic for q in got] == ["demand"] and got[0].page == 6 and got[0].path == "new"
+
+
+def test_a_joint_ventures_going_concern_note_is_not_the_companys():
+    jv = ("(ii) In respect of Example Avionics Private Ltd\nMaterial Uncertainty Related to Going Concern\nThe Company has a net "
+          "liability indicating an uncertainty. The supplier is also a shareholder of this joint venture Company.")  # fmt: skip
+    own = "Material Uncertainty Related to Going Concern\nWe draw attention to note 4: the Company has incurred losses."
+    assert not annual.own_going_concern(jv)
+    assert annual.own_going_concern(own)
+
+
+def test_duties_and_denials_are_not_an_auditors_resignation():
+    def found(text):
+        return annual.auditor_resignation([(1, text)], [text.lower()], 2026)
+
+    assert not found("Consider the appointment, resignation etc. and remuneration of the Statutory Auditors and Cost Auditors.")
+    assert not found("Auditors: None of the Statutory Auditors, Secretarial Auditor or Cost Auditors resigned during the financial year.")
+    assert found("The Statutory Auditors, M/s Example and Co, resigned with effect from 12 August 2025 citing other commitments.")

@@ -82,6 +82,16 @@ def report_starts(pages: Pages, lows: list[str]) -> list[int]:
     return out[:4]
 
 
+_OTHER = re.compile(r"(?i)in respect of|joint venture|subsidiar|associate compan|\bstep[- ]down")
+_THIS_JV = re.compile(r"(?i)\b(?:this|the|said) (?:joint venture|subsidiary|associate)\b")
+_DUTIES = re.compile(r"(?i)\b(?:none|no|not|nor|if|shall|in case|in the event|any|consider\w*|recommend\w*|review\w*|etc|terms of reference|role of)\b|appointment,")
+
+
+def own_going_concern(text: str) -> bool:
+    """A going-concern paragraph about the company itself, not one repeated from a joint venture or subsidiary."""
+    return any(not _OTHER.search(text[max(0, m.start() - 250) : m.start()]) and not _THIS_JV.search(text[m.end() : m.end() + 700]) for m in _GOING.finditer(text))  # fmt: skip
+
+
 def _sentence_with(pages: Pages, at: int, pattern: str) -> tuple[str, int] | None:
     """(sentence, page) of the first sentence matching ``pattern`` within one report."""
     rx = re.compile(pattern, re.IGNORECASE)
@@ -121,7 +131,7 @@ def opinion(pages: Pages, lows: list[str]) -> dict[str, Any]:
             worst, out["quote"] = kind, quote
         if _EOM.search(text):
             eom, out["eom_quote"] = True, out["eom_quote"] or _sentence_with(pages, at, r"we draw (?:your )?attention")
-        if _GOING.search(text):
+        if own_going_concern(text):
             going = True
             out["gc_quote"] = out["gc_quote"] or _sentence_with(pages, at, r"going concern.*(?:doubt|uncertaint)|uncertaint\w+.*going concern")  # fmt: skip
     out.update(opinion=worst, eom=eom, going_concern=going)
@@ -179,7 +189,7 @@ def auditor_resignation(pages: Pages, lows: list[str], year: int | None = None) 
                 "statutory auditor" in sl
                 and re.search(r"resign(?:ed|ation)\b", sl)
                 and not (year and any(int(y) < year - 1 for y in re.findall(r"\b20\d\d\b", s)))  # history
-                and not re.search(r"\b(?:no|not|nor|if|shall|in case|in the event)\b", sl)
+                and not _DUTIES.search(s)
                 and not re.search(r"\bmay\b", s)  # "may resign", not the month of May
                 and 40 <= len(s) <= MAX_CHARS + 150
                 and is_whole(s)

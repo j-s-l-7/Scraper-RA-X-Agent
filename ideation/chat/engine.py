@@ -219,10 +219,14 @@ def digest_parts(nodes: list[Any]) -> tuple[Any, list[Any]]:
     return root, [n for n in nodes if n.level == root.level - 1]
 
 
+def pages(n: Any) -> str:
+    return f"Page {n.page_from}" if n.page_from == n.page_to else f"Pages {n.page_from}-{n.page_to}"
+
+
 def digest_md(symbol: str, label: str, nodes: list[Any]) -> str:
     root, parts = digest_parts(nodes)
     out = [f"## {symbol}: {label}", "Sentences are taken word for word from the document.", root.text]
-    return "\n\n".join([*out, *(f"**Pages {n.page_from}-{n.page_to}.** {n.text}" for n in parts)])
+    return "\n\n".join([*out, *(f"**{pages(n)}.** {n.text}" for n in parts)])
 
 
 class Engine:

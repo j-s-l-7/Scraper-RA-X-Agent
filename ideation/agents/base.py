@@ -20,7 +20,7 @@ from ideation.lake import queries as Q
 from ideation.lake.adapter import LakeMode, LakeReader
 from ideation.lake.classification import repair_classification
 
-VERSION = "1"
+VERSION = "2"
 FACT_BLOCK = 600
 
 

@@ -537,10 +537,19 @@ AGENT_VALUATION = NamedQuery(
       from h group by company_id, basis
     )
     select l.company_id, l.basis, l.obs_date, min(h.obs_date) as first_date, l.pe, l.pb, l.ev,
-           percentile_cont(0.5) within group (order by h.pe) as pe_median, count(h.pe) as pe_n,
+           count(h.pe) as pe_n, count(h.pb) as pb_n, count(h.ev) as ev_n,
+           percentile_cont(0.25) within group (order by h.pe) as pe_p25,
+           percentile_cont(0.5) within group (order by h.pe) as pe_p50,
+           percentile_cont(0.75) within group (order by h.pe) as pe_p75,
+           percentile_cont(0.25) within group (order by h.pb) as pb_p25,
+           percentile_cont(0.5) within group (order by h.pb) as pb_p50,
+           percentile_cont(0.75) within group (order by h.pb) as pb_p75,
+           percentile_cont(0.25) within group (order by h.ev) as ev_p25,
+           percentile_cont(0.5) within group (order by h.ev) as ev_p50,
+           percentile_cont(0.75) within group (order by h.ev) as ev_p75,
            avg((h.pe <= l.pe)::int) filter (where h.pe is not null) as pe_pctile,
-           percentile_cont(0.5) within group (order by h.pb) as pb_median,
-           percentile_cont(0.5) within group (order by h.ev) as ev_median
+           avg((h.pb <= l.pb)::int) filter (where h.pb is not null) as pb_pctile,
+           avg((h.ev <= l.ev)::int) filter (where h.ev is not null) as ev_pctile
     from h join last l using (company_id, basis)
     group by l.company_id, l.basis, l.obs_date, l.pe, l.pb, l.ev
     """,
@@ -667,10 +676,11 @@ AGENT_IDEAS = NamedQuery(
 
 AGENT_MODEL_EVIDENCE = NamedQuery(
     "agent_model_evidence",
-    "select family, config_json->>'id' as trial, n_oos, ic_series from ideation.experiment_trial"
-    " where config_json->>'id' = any(%(trials)s)",
+    "select config_json->>'id' as trial, ic_series::text as ic, (config_json->'counted_tests')::text as years,"
+    " config_json->'counted_oos'->>'start' as lo, config_json->'counted_oos'->>'end' as hi"
+    " from ideation.experiment_trial where config_json->>'id' = any(%(trials)s)",
     sources=("ideation.experiment_trial",),
-    doc="Out-of-sample rank correlations of the shipped trials, per anchor.",
+    doc="Out-of-sample rank correlations of the shipped trials per test date, and which dates count.",
 )
 
 AGENT_MODEL_STATUS = NamedQuery(

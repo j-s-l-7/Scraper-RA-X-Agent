@@ -15,11 +15,14 @@ def cell(text: str) -> str:
 
 
 def table_md(t: Table) -> str:
-    """Text columns to the left, numbers to the right."""
+    """Text columns to the left, numbers to the right; a column without any value is left out."""
     units = t.units or [""] * len(t.columns)
-    side = [":---" if u in ("", "text", "date") else "---:" for u in units]
-    rows = [[cell(c) if c != "n/a" else "" for c in r] for r in t.cells()]
-    out = [f"**{t.title}**", "", "| " + " | ".join(cell(c) for c in t.columns) + " |", "|" + "|".join(side) + "|"]
+    cells = [[cell(c) if c != "n/a" else "" for c in r] for r in t.cells()]
+    keep = [i for i in range(len(t.columns)) if i == 0 or any(r[i] for r in cells)]
+    side = [":---" if units[i] in ("", "text", "date") else "---:" for i in keep]
+    rows = [[r[i] for i in keep] for r in cells]
+    head = "| " + " | ".join(cell(t.columns[i]) for i in keep) + " |"
+    out = [f"**{t.title}**", "", head, "|" + "|".join(side) + "|"]
     out += ["| " + " | ".join(r) + " |" for r in rows]
     foot = [x for x in (t.source, f"as of {t.as_of.day} {t.as_of:%b %Y}" if t.as_of else "", t.note) if x]
     if foot:

@@ -38,6 +38,9 @@ dev = [
     "freezegun>=1.5",
     "ruff>=0.6",
 ]
+vectors = [
+    "model2vec==0.13.0",
+]
 
 [build-system]
 requires = ["hatchling>=1.24"]

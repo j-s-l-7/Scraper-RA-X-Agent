@@ -35,6 +35,7 @@ def _register_subapps() -> None:
     from ideation.portfolio.cli import pick_app, portfolio_app
     from ideation.predict.cli import app as predict_app
     from ideation.report.cli import holdout_app, report_app
+    from ideation.retrieval.cli import app as docs_app
     from ideation.tactical.cli import app as tactical_app
     from ideation.text.cli import app as text_app
     from ideation.universe.cli import app as universe_app
@@ -55,6 +56,7 @@ def _register_subapps() -> None:
     app.add_typer(experts_app, name="experts")
     app.add_typer(portfolio_app, name="portfolio")
     app.add_typer(pick_app, name="pick")
+    app.add_typer(docs_app, name="docs")
 
 
 _register_subapps()

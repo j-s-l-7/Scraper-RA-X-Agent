@@ -52,6 +52,8 @@ class Held:
     gain: float
     levels: dict[str, Any]
     rested: bool = True
+    waiting: str = ""
+    """an order from an earlier evening that has not been traded yet; nothing new is decided until it is"""
 
 
 @dataclass(frozen=True)
@@ -141,6 +143,8 @@ def refuse(n: Name) -> list[str]:
 
 def _held(h: Held, n: Name, low_days: int) -> Order:
     v, rank = n.view, n.rank
+    if h.waiting:
+        return Order(h.company_id, h.symbol, "HOLD", h.weight, h.weight, (h.waiting,), h.levels)
     kept = View(**{**v.__dict__, "rank": {**v.rank, "3M": rank if rank is None or rank >= KEEP_RANK or low_days >= PATIENCE else KEEP_RANK}})
     why = exits(Open(h.company_id, h.symbol, "3M", "long", h.issued, h.levels, "open"), kept)
     if why:

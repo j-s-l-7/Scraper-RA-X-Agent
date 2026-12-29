@@ -570,7 +570,7 @@ def derivatives(c: Company) -> Section:
         reason = ("no futures data that far back" if then is None
                   else "a monthly expiry falls in between" if rolled
                   else "a split or bonus in between changes the share count" if any(then < x <= day for x in splits)
-                  else "a business was separated in between" if (e := c.price_events.get("demerger")) and then < e["day"] <= day
+                  else "a business was separated in between" if (e := c.price_events.get("demerger")) is not None and then < e["day"] <= day
                   else "")  # fmt: skip
         if reason or not len(px_then) or not oi.loc[then]:
             s.add(f"oi_{key}", f"Change in open interest over {label}", None, "%+", reason=reason or "no earlier price")

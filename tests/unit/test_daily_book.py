@@ -197,3 +197,12 @@ def test_daily_rows_do_not_make_a_long_history():
 
     assert not long_enough(pd.Series(1.0, index=pd.bdate_range("2025-11-10", periods=277)))
     assert long_enough(pd.Series(1.0, index=pd.date_range("2022-01-07", periods=200, freq="W")))
+
+
+def test_a_waiting_order_keeps_its_place_and_is_not_repeated():
+    names = {i: name(i, rank=1 - i / 1000, group=f"g{i}") for i in range(1, 13)}
+    names[1] = name(1, rank=0.2, verdict="cautious", group="g1")
+    mine = [B.Held(1, "S001", "2026-12-30", 0.10, 0.0, {"stop_pct": 0.15}, waiting="It waits.")]
+    out = B.decide(names, mine, {1: 9})
+    assert (out[0].action, out[0].target) == ("HOLD", 0.10)
+    assert sum(o.action == "NEW" for o in out) == B.NAMES - 1

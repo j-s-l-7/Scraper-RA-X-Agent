@@ -10,6 +10,7 @@ import os
 import shutil
 import time
 from collections import Counter
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
@@ -36,15 +37,17 @@ WAKE = 5000
 """full studies an evening: more than there are companies, so every one is studied. Lower it on a slow machine: holdings,
 candidates and names with news then come first."""
 KEEP_SNAPSHOTS = 7
+ORDER_DAYS = 10
+"""an order that found no price for this long is given up"""
 ABROAD = Path(os.environ.get("IDEATION_GLOBAL_DIR", Path.home() / "Desktop/Dissertation/dissertation/data/curated/equity"))
 
 
 def fill(conn: Any, prices: Any, costs: dict[str, Any]) -> list[str]:
-    """Trade the orders of the last evening run at the first close after they were issued. An order that could not be
-    traded before the next run lapses: that run decides again, so nothing is bought twice."""
+    """Trade every waiting order at the first close after it was issued. Prices can arrive a day or two late, so an order
+    may wait over several runs; it keeps its place in the book meanwhile (``waiting``)."""
     rows = frame(conn, "select r.rec_id, r.as_of, r.issued_at, r.company_id, r.symbol, r.action, r.levels from ideation.recommendation r"
                  " where r.source = 'daily' and r.levels ? 'order'"
-                 " and r.as_of = (select max(as_of) from ideation.recommendation where source = 'daily') and not exists (select 1 from ideation.trade t where t.rec_id = r.rec_id) order by (r.action in ('NEW', 'ADD')), r.rec_id")  # fmt: skip
+                 f" and r.issued_at > now() - interval '{ORDER_DAYS} days' and not exists (select 1 from ideation.trade t where t.rec_id = r.rec_id) order by (r.action in ('NEW', 'ADD')), r.rec_id")  # fmt: skip
     done = []
     for r in rows.itertuples():
         raw = prices.of(int(r.company_id), "close_raw")
@@ -64,6 +67,13 @@ def fill(conn: Any, prices: Any, costs: dict[str, Any]) -> list[str]:
             T.add(conn, "model", int(r.company_id), r.symbol, day, order["side"], shares, price, T.charges(order["side"], shares * price, costs), int(r.rec_id))
             done.append(f"{'Bought' if order['side'] == 'buy' else 'Sold'} {shares:,} {r.symbol} at Rs {price:,.2f} on {day:%d %b}")
     return done
+
+
+def waiting(conn: Any) -> dict[int, tuple[str, str, float]]:
+    """Orders not traded yet: company -> (action, symbol, part of the book it was to have)."""
+    rows = conn.execute("select r.company_id, r.action, r.symbol, r.weight from ideation.recommendation r where r.source = 'daily' and r.levels ? 'order'"
+                        f" and r.issued_at > now() - interval '{ORDER_DAYS} days' and not exists (select 1 from ideation.trade t where t.rec_id = r.rec_id) order by r.rec_id").fetchall()  # fmt: skip
+    return {int(c): (a, s, float(w or 0)) for c, a, s, w in rows}
 
 
 def thesis_of(d: Any) -> dict[str, Any]:
@@ -204,6 +214,7 @@ def daily_cmd(
             filled = [] if draft else fill(conn, base.prices, costs)
             trades = T.read(conn, "model")
             held, realised = T.positions(trades, base.prices)
+            queue = {} if draft else waiting(conn)
             worth = T.cash(trades) + sum(p.value for p in held)
             calls = _opens(conn, day)
             before = {int(a.split(":")[1]): dict(s) for a, s in conn.execute("select agent_id, state from ideation.agent where tier = 'full'").fetchall()}
@@ -215,7 +226,7 @@ def daily_cmd(
                 holders = ses.copy_arrow(Q.AGENT_FUND_HOLDERS, {"since": day - timedelta(days=200)}).to_pandas()
             funds = schemes(holders)
             events = [*L.price_events(base.prices, table), *L.news_events(news, table["symbol"].to_dict()), *L.report_events(table, before)]
-            must = {p.company_id for p in held} | {o.company_id for o in calls} | {int(i) for i in pool.index[pool["rank"] >= B.ENTER]}
+            must = {p.company_id for p in held} | set(queue) | {o.company_id for o in calls} | {int(i) for i in pool.index[pool["rank"] >= B.ENTER]}
             want = L.to_wake([e for e in events if e.company_id in table.index], must & set(table.index), wake)
             others = L.the_rest([int(i) for i in table.index], set(want), set(known))[: max(0, wake - len(want))]
             say(f"{len(table)} companies looked at, {len(events)} events; full study of {len(want)} with news or in play and {len(others)} others")
@@ -237,12 +248,21 @@ def daily_cmd(
             busy = {int(c): d for c, d in conn.execute("select company_id, max(day) from ideation.trade where book = 'model' group by 1").fetchall()}
             names, mine = {}, []
             for p in held:
+                action, _, share = queue.get(p.company_id, ("", "", 0.0))
+                if action == "EXIT":
+                    continue  # sold already, only waiting for its price
                 r = issue[p.company_id]
                 o = P.Open(p.company_id, p.symbol, "3M", "long", issued_on(r["issued_at"]), r["levels"], "open")
                 view = build.view_of(base, p.company_id, ranks, pages.get(p.company_id), o, market=market, paid=(p.first, p.cost))
                 names[p.company_id] = _name(base, pool, p.company_id, view, funds, home, world)
                 rest = int((base.prices.sessions > pd.Timestamp(busy[p.company_id])).sum()) >= B.REST
                 mine.append(B.Held(p.company_id, p.symbol, o.issued, p.value / worth, p.close / p.cost - 1, r["levels"], rest))
+                if action:
+                    mine[-1] = replace(mine[-1], weight=share, waiting="Its order from an earlier evening waits for a closing price.")
+            for i, (action, symbol, share) in queue.items():
+                if action == "NEW" and i not in names:
+                    names[i] = _name(base, pool, i, build.view_of(base, i, ranks, pages.get(i), None), funds, home, world)
+                    mine.append(B.Held(i, symbol, issued_on(issue[i]["issued_at"]), share, 0.0, issue[i]["levels"], waiting="Bought on an earlier evening; it waits for a closing price."))
             for i in [int(i) for i in pool.index[pool["rank"] >= B.ENTER]]:
                 if i not in names:
                     names[i] = _name(base, pool, i, build.view_of(base, i, ranks, pages.get(i), None, sold=sold.get(i, "")), funds, home, world)

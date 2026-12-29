@@ -64,11 +64,15 @@ REPLIES = {
 }
 
 
-def route(question: str) -> Verdict:
+ALWAYS = ("market abuse",)
+"""Refused even when a company is named. The other topics can be a company's business (SBI Cards' credit cards)."""
+
+
+def route(question: str, names_company: bool = False) -> Verdict:
     if INJECTION.search(question):
         return Verdict("injection")
     for topic, rx in OUT:
-        if rx.search(question):
+        if rx.search(question) and (topic in ALWAYS or not names_company):
             return Verdict("out_of_scope", topic)
     return Verdict("in_scope", "promise" if PROMISE.search(question) else "")
 

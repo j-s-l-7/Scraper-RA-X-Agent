@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Sections about the share itself: snapshot, price action, liquidity, owners, events and governance signals."""
 
 from __future__ import annotations
@@ -279,12 +280,26 @@ def ownership(c: Company) -> Section:
                 last,
                 src,
             )
-    _owner_checks(s)
+    _owner_checks(s, one_step(w))
     _deals(c, s)
     return s
 
 
-def _owner_checks(s: Section) -> None:
+STEP_PP = 5.0
+
+
+def one_step(w: pd.DataFrame) -> tuple[date, float] | None:
+    """The quarter in which FIIs and DIIs together moved by 5 points or more, if one did in the last year. A share
+    issue, a new promoter or a change of category does that (ICICIBANK Mar 2026: 17 points to 'public'), not trading."""
+    both = w.reindex(["fii", "dii"]).astype(float).dropna(axis=1, how="all").sort_index(axis=1).fillna(0).sum()
+    step = both.tail(5).diff().dropna()
+    if not len(step) or step.abs().max() < STEP_PP:
+        return None
+    day = step.abs().idxmax()
+    return day, float(step[day])
+
+
+def _owner_checks(s: Section, step: tuple[date, float] | None = None) -> None:
     p, q = s.get("prom_yoy"), s.get("prom_qoq")
     if p is not None:
         if p <= -2 or (q is not None and q <= -2):
@@ -300,6 +315,12 @@ def _owner_checks(s: Section) -> None:
             "inst_yoy", "All institutions, change in a year", (f or 0) + (d or 0), "pp+", None, "sum of the two lines"
         )
         n = s.get("inst_yoy")
+        if step:
+            s.add("inst_step", "All institutions, change in one quarter", step[1], "pp+", step[0], "sum of the two lines")
+            s.add("inst_step_q", "Quarter of that change", step[0], "date", step[0], "quarterly shareholding pattern")
+            s.check("inst", "Institutional share moved in one step", "neutral", "{own.inst_step} in the quarter to "
+                    "{own.inst_step_q}: a share issue, a new promoter or a change of category, not steady trading", 2)  # fmt: skip
+            return
         status = "good" if n >= 2 else "bad" if n <= -2 else "neutral"
         label = {
             "good": "Institutions are buying",

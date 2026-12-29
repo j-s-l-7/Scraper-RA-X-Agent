@@ -25,17 +25,22 @@ from ideation.universe.build import UniverseConfig
 
 pytestmark = pytest.mark.lake
 A = date(2024, 6, 28)
+TRIAL_SNAPSHOT = "20261105-e33e7986"
 
 
 @pytest.fixture(scope="module")
 def ctx(settings):
     try:
-        snap = PitStore.latest(settings.data_dir)
+        PitStore.latest(settings.data_dir)
     except FileNotFoundError as exc:
         pytest.skip(str(exc))
+    # the snapshot the stored trials were run on: a later one carries restated accounts (1Y scores of ~1% of names move)
+    folder = settings.data_dir / "snapshots" / TRIAL_SNAPSHOT
+    if not folder.is_dir():
+        pytest.skip(f"the trials' snapshot {TRIAL_SNAPSHOT} is not on disk")
     reg = load_registry(settings.config_dir)
     ucfg = UniverseConfig.from_methodology(load_methodology().data)
-    store = PitStore(snap.snapshot_dir, mode="live")
+    store = PitStore(folder, mode="live")
     return {"store": store, "reg": reg, "ucfg": ucfg, "live": live.build_live(store, reg, ucfg, A)}
 
 

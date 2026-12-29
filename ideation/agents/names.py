@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Find the companies a question is about: tickers, names, former names and tickers, and common short forms.
 
 Many Indian tickers and names are ordinary words (FOCUS, TOTAL, RACE, IDEA, ALL). A word in lower case counts only when
@@ -25,7 +26,7 @@ ALIASES = {
 _COMMON = """
     a about above accuracy ace action advance advanced affordable all also amber an and any apex are art as ask
     asset at average axis bad bang bank bear best beta better between big bright bull but buy buying by call
-    campus can capital care career cash cheap choice city clean close coal coffee comfort commercial companies
+    campus can capital card cards care career cash cheap choice city clean close coal coffee comfort commercial companies
     company compare compared comparison competent computer consumer container control could credit crest crown
     data day de dear debt deep den diamond dish dividend do does dollar down dynamic earnings east eastern easy
     education electronics elevate empire empower energy entertainment equity etf ever excel exit fact fair

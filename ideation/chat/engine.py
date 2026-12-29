@@ -14,7 +14,7 @@ import time
 import uuid
 from collections import OrderedDict
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime
 from typing import Any
 
@@ -49,10 +49,150 @@ SEARCH = re.compile(
     r"concall|earnings call|annual report|presentation|filings?|management|why)\b", re.I)  # fmt: skip
 
 
+THEM = re.compile(r"\b(?:it|them|both|that one)\b")
+AGAINST = re.compile(r"\b(?:compare\w*|versus|vs|against|than)\b", re.I)
+
+
 @dataclass
 class Session:
     ids: list[int] = field(default_factory=list)
     last: str = ""
+
+
+ASKING = frozenset(
+    [
+        "a",
+        "an",
+        "the",
+        "what",
+        "which",
+        "who",
+        "whom",
+        "how",
+        "why",
+        "when",
+        "where",
+        "did",
+        "do",
+        "does",
+        "is",
+        "are",
+        "was",
+        "were",
+        "has",
+        "have",
+        "had",
+        "will",
+        "would",
+        "should",
+        "can",
+        "could",
+        "i",
+        "me",
+        "my",
+        "we",
+        "you",
+        "your",
+        "it",
+        "its",
+        "they",
+        "their",
+        "them",
+        "this",
+        "that",
+        "these",
+        "those",
+        "about",
+        "on",
+        "in",
+        "at",
+        "of",
+        "for",
+        "to",
+        "and",
+        "or",
+        "with",
+        "from",
+        "by",
+        "as",
+        "be",
+        "been",
+        "management",
+        "company",
+        "say",
+        "says",
+        "said",
+        "saying",
+        "tell",
+        "told",
+        "mention",
+        "mentioned",
+        "discuss",
+        "discussed",
+        "comment",
+        "commented",
+        "explain",
+        "explained",
+        "talk",
+        "talked",
+        "latest",
+        "last",
+        "recent",
+        "recently",
+        "concall",
+        "call",
+        "calls",
+        "earnings",
+        "annual",
+        "report",
+        "reports",
+        "presentation",
+        "filing",
+        "filings",
+        "please",
+        "any",
+        "anything",
+        "give",
+        "show",
+        "think",
+        "compare",
+        "versus",
+        "vs",
+    ]
+)
+UNITS = {"lakh": 1e5, "lac": 1e5, "crore": 1e7, "cr": 1e7, "k": 1e3, "thousand": 1e3}
+
+
+def capital_in(question: str, default: float = 1_000_000.0) -> float:
+    """An amount of money in the question: it needs a unit, a currency sign or at least five digits."""
+    for m in re.finditer(
+        r"(rs\.?|₹|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(lakh|lac|crore|cr|k|thousand)?s?\b", question, re.I
+    ):
+        n = float(m[2].replace(",", "")) * UNITS.get((m[3] or "").lower(), 1.0)
+        if (m[1] or m[3] or len(m[2].replace(",", "").split(".")[0]) >= 5) and n >= 5_000:
+            return n
+    return default
+
+
+def passage(text: str, topic: str, limit: int = 420) -> str:
+    """The run of whole sentences in a page extract that says most about the topic, word for word; "" when none does."""
+    parts = [p.strip() for p in re.split(r"(?<=[.?!])\s+(?=[A-Z\"“])", " ".join(text.split()))]
+    want = {w.lower().rstrip("s") for w in re.findall(r"[A-Za-z]{3,}", topic)}
+    score = [
+        len({w for w in want if re.search(rf"\b{re.escape(w)}", p, re.I)})
+        if len(p.split()) >= 6 and len(p) <= limit and not p.endswith("?")
+        else 0
+        for p in parts
+    ]
+    if not score or not max(score):
+        return ""
+    i = score.index(max(score))
+    out = parts[i]
+    for p in parts[i + 1 : i + 3]:
+        if len(out) + len(p) + 1 > limit or len(p.split()) < 4 or p.endswith("?"):
+            break
+        out += " " + p
+    return out
 
 
 def md_text(x: Any) -> str:
@@ -154,6 +294,10 @@ class Engine:
     def find(self, question: str, s: Session) -> list[Match]:
         """Companies named in the question, or those of the previous question when it is a follow-up."""
         found = self.names.find(question)
+        if found and s.ids and THEM.search(question) and AGAINST.search(question):  # "compare it with ICICI Bank"
+            new = {m.company_id for m in found}
+            before = (self.names.one(self.names.symbol[i]) for i in s.ids)
+            found = [*(m for m in before if m and m.company_id not in new), *found]
         if found or not s.ids:
             return found[:MAX_COMPANIES]
         follow = re.search(
@@ -172,6 +316,14 @@ class Engine:
         except WorldUnavailable:
             return []
 
+    def countries_other_than_india(self, question: str) -> list[str]:
+        return [c for c in self.world_countries(question) if c != "IND"]
+
+    def _screen(self, found: screen.Screen, question: str, s: Session) -> Iterator[dict[str, Any]]:
+        yield from self._tool("screen_companies", f"{found.title}: {len(found.ids)} companies")
+        yield {"type": "text", "text": table_md(found.table)}
+        s.ids, s.last = found.ids[:MAX_COMPANIES], question
+
     def ask(self, question: str, mode: str = "deep_research", sid: str | None = None) -> Iterator[dict[str, Any]]:
         """Events in order: session, status, tool_start and tool_result per lookup, text blocks, sources, done, timing."""
         start = time.perf_counter()
@@ -186,7 +338,8 @@ class Engine:
         yield {"type": "timing", "seconds": round(time.perf_counter() - start, 1)}
 
     def _answer(self, question: str, mode: str, s: Session) -> Iterator[dict[str, Any]]:
-        v = guard.route(question)
+        named = self.names.find(question)
+        v = guard.route(question, bool(named))
         if not question or v.route in guard.REPLIES:
             reply = (
                 guard.REPLIES[v.route].format(topic=v.topic)
@@ -200,6 +353,11 @@ class Engine:
                 "type": "text",
                 "text": "No stock is certain to rise, and nothing here can promise a return. What the evidence shows:",
             }
+        listed = None if named else screen.run(question, self.base.table, self.base.as_of)
+        if listed and not self.countries_other_than_india(question):
+            yield from self._screen(listed, question, s)
+            yield {"type": "text", "text": f"_{guard.DISCLOSURE}_"}
+            return
         found = self.find(question, s)
         kind = "company" if found else next((k for k, rx in ROUTES if rx.search(question)), None)
         if kind == "company":
@@ -234,36 +392,48 @@ class Engine:
                 f"{d.symbol}: {n} facts, {len(d.quotes())} quotes, accounts to {fmt(d.get('data.quarter'))}",
             )
         about = memo.focus(question)
-        hits = []
-        if SEARCH.search(question) and mode != "summary":
+        passages: list[tuple[str, Any]] = []
+        spoken = bool(SEARCH.search(question)) and mode != "summary"
+        if spoken:
             for d in ds[:2]:
-                topic = self.names_removed(question, found)
-                got = [h for h in self.search(d.company_id, topic) if h.matched_by][:4]
-                hits += [(d.symbol, h) for h in got]
-                yield from self._tool("search_filings", f"{d.symbol}: {len(got)} passages for “{topic}”")
-        countries = (
-            [c for c in self.world_countries(question) if c != "IND"]
-            if any(rx.search(question) for rx, _ in CONCEPTS)
-            else []
-        )
+                topic = self.topic_of(question, found)
+                got = [h for h in self.search(d.company_id, topic) if h.matched_by]
+                quotes = [h.quote("") for h in got]
+                quotes = [replace(q, text=t) for q in quotes if (t := passage(q.text, topic))][:4]
+                passages += [(d.symbol, q) for q in quotes]
+                yield from self._tool("search_filings", f"{d.symbol}: {len(quotes)} passages for “{topic}”")
+        countries = self.countries_other_than_india(question) if any(rx.search(question) for rx, _ in CONCEPTS) else []
         extra = [self.world.dossier(question, countries, self.today)] if countries else []
         outline = mode if mode != "deep_research" else "focused" if about else "deep_research"
-        yield from self._write(question, [*ds, *extra], outline, about, s)
+        yield from self._write(question, [*ds, *extra], outline, about, s, tuple(passages))
+        if passages:
+            by = [
+                f"**{sym}**\n\n" + "\n\n".join(quote_md(q) for x, q in passages if x == sym)
+                for sym in dict.fromkeys(x for x, _ in passages)
+            ]
+            yield {"type": "text", "text": "## From the filings\n\n" + "\n\n".join(by)}
         for block in memo.answer(ds, question, mode):
             yield {"type": "text", "text": block}
-        if hits:
-            lines = [quote_md(h.quote(sym)) for sym, h in hits]
-            yield {"type": "text", "text": "## From the filings\n\n" + "\n\n".join(lines)}
+        for d in extra:
+            yield {"type": "text", "text": self._sections(d)}
         yield {"type": "sources", "items": [{"kind": "company", "symbol": d.symbol, "name": d.name} for d in ds]}
         s.ids, s.last = ids, question
 
-    def names_removed(self, question: str, found: list[Match]) -> str:
+    def topic_of(self, question: str, found: list[Match]) -> str:
+        """What to look for in the filings: the question without the company and the asking words."""
         for m in found:
             question = re.sub(rf"\b{re.escape(m.phrase)}\b(?:'s)?", " ", question, flags=re.I)
-        return " ".join(question.split()).strip(" ?.,") or "outlook"
+        words = [w for w in re.findall(r"[A-Za-z0-9&%-]+", question) if w.lower() not in ASKING]
+        return " ".join(words) or "outlook"
 
     def _write(
-        self, question: str, ds: list[Dossier], outline: str, about: tuple[str, ...], s: Session
+        self,
+        question: str,
+        ds: list[Dossier],
+        outline: str,
+        about: tuple[str, ...],
+        s: Session,
+        passages: tuple[Any, ...] = (),
     ) -> Iterator[dict[str, Any]]:
         """Prose by the language model when it is available, affordable and keeps to the facts."""
         if self.llm is None:
@@ -277,7 +447,7 @@ class Engine:
             return
         yield {"type": "status", "text": "Writing the answer"}
         self.llm.spent_run = 0.0  # the run cap is meant for one question here
-        text, info = synth.write(self.llm, question, ds, outline, about, s.last)
+        text, info = synth.write(self.llm, question, ds, outline, about, s.last, passages)
         if text:
             yield {"type": "text", "text": text}
             left = f"{info['dropped']} sentence(s) removed by the checks; " if info["dropped"] else ""
@@ -290,14 +460,9 @@ class Engine:
 
     def _open(self, question: str, s: Session) -> Iterator[dict[str, Any]]:
         """No company and no fixed topic: a screen, country data or the market."""
-        found = screen.run(question, self.base.table, self.base.as_of)
         macro = any(rx.search(question) for rx, _ in CONCEPTS)
         countries = self.world_countries(question)
-        if found and not (macro and countries):
-            yield from self._tool("screen_companies", f"{found.title}: {len(found.ids)} companies")
-            yield {"type": "text", "text": table_md(found.table)}
-            s.ids, s.last = found.ids[:MAX_COMPANIES], question
-        elif countries and (macro or not MARKET.search(question)):
+        if countries and (macro or not MARKET.search(question)):
             d = self.world.dossier(question, countries, self.today)
             yield from self._tool("country_data", f"{len(d.sections['world'].facts)} values for {', '.join(countries)}")
             yield from self._write(question, [d], "focused", (), s)
@@ -365,12 +530,7 @@ class Engine:
         }
 
     def _risk(self, question: str) -> Iterator[dict[str, Any]]:
-        m = re.search(r"(?:rs\.?|₹|inr)?\s*([\d,.]+)\s*(lakhs?|crores?|cr|k|thousand)?", question, re.I)
-        capital = 1_000_000.0
-        if m and re.sub(r"\D", "", m[1]):
-            capital = float(m[1].replace(",", "").strip(".")) * {"l": 1e5, "c": 1e7, "k": 1e3, "t": 1e3}.get(
-                (m[2] or " ")[0].lower(), 1
-            )
+        capital = capital_in(question)
         d = self.risk(capital)
         yield from self._tool("portfolio_risk", d.name)
         yield {"type": "text", "text": self._sections(d)}

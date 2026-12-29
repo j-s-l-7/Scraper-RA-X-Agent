@@ -58,29 +58,42 @@ OUTLINE = {
 }
 
 
-def material(ds: list[Dossier], sections: tuple[str, ...] = (), limit: int = 60_000) -> tuple[str, list[Quote]]:
+def material(
+    ds: list[Dossier], sections: tuple[str, ...] = (), passages: tuple[tuple[str, Quote], ...] = (), limit: int = 60_000
+) -> tuple[str, list[Quote]]:
     """The facts, judgements and quotes of the dossiers as text for the prompt."""
     out: list[str] = []
     quotes: list[Quote] = []
+    room = limit // max(len(ds), 1)  # each company gets the same share, so none is cut off by the others
+
+    def cite(q: Quote) -> str:
+        quotes.append(q)
+        who = f"{q.speaker}: " if q.speaker else ""
+        return f'[q{len(quotes)}] {who}"{q.text}" ({q.cite()})'
+
+    for sym, q in passages:
+        out.append(f"passage from the filings of {sym}: {cite(q)}")
     for d in ds:
-        out.append(f"\n## {d.name} ({d.symbol}), prices to {d.as_of}")
-        for s in d.sections.values():
-            if sections and s.name not in sections and s.name not in ("snap", "thesis"):
-                continue
-            out.append(f"# {s.title}")
-            out += [
+        lines = [f"\n## {d.name} ({d.symbol}), prices to {d.as_of}"]
+        used = 0
+        keep = [s for s in d.sections.values() if not sections or s.name in (*sections, "snap", "thesis", "world")]
+        for s in sorted(keep, key=lambda x: sections.index(x.name) if x.name in sections else -1):
+            block = [f"# {s.title}"]
+            block += [
                 f"{{{d.symbol}:{f.key}}} = {f.text()} | {f.label}" + (f" | {f.note}" if f.note else "")
                 for f in s.facts
                 if f.key != "snap.about"
             ]
-            out += [f"judgement ({c.status}): {c.label}" for c in s.checks]
-            out += [f"not available: {g.label} ({g.reason})" for g in s.gaps]
-            for q in s.quotes:
-                quotes.append(q)
-                who = f"{q.speaker}: " if q.speaker else ""
-                out.append(f'[q{len(quotes)}] {who}"{q.text}" ({q.cite()})')
-    text = "\n".join(out)
-    return text[:limit], quotes
+            block += [f"judgement ({c.status}): {c.label}" for c in s.checks]
+            block += [f"not available: {g.label} ({g.reason})" for g in s.gaps]
+            for x in (*block, *s.quotes):
+                size = len(x) if isinstance(x, str) else len(x.text) + 120
+                if used + size > room:
+                    break
+                used += size
+                lines.append(x if isinstance(x, str) else cite(x))
+        out += lines
+    return "\n".join(out), quotes
 
 
 def clean(sentence: str, ds: list[Dossier], quotes: list[Quote]) -> str | None:
@@ -101,9 +114,9 @@ def clean(sentence: str, ds: list[Dossier], quotes: list[Quote]) -> str | None:
 
 
 def write(client: LlmClient, question: str, ds: list[Dossier], outline: str, sections: tuple[str, ...] = (),
-          before: str = "") -> tuple[str | None, dict[str, Any]]:  # fmt: skip
+          before: str = "", passages: tuple[tuple[str, Quote], ...] = ()) -> tuple[str | None, dict[str, Any]]:  # fmt: skip
     """(markdown or None, what happened). Never raises for a model failure."""
-    facts, quotes = material(ds, sections)
+    facts, quotes = material(ds, sections, passages)
     ask = f"Earlier in this conversation: {before}\n" if before else ""
     user = f"{ask}Question: {question}\n\nForm: {OUTLINE[outline]}\n\n<document>\n{facts}\n</document>"
     try:

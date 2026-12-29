@@ -66,6 +66,8 @@ def focus(question: str) -> tuple[str, ...]:
     for rx, names in FOCUS:
         if re.search(rf"\b(?:{rx})", question, re.I):
             out += [n for n in names if n not in out]
+    if "filings" in out:  # "what did management say about margins": their words first, then the numbers
+        out = ["filings", *(n for n in out if n != "filings")]
     return tuple(out)
 
 

@@ -77,5 +77,7 @@ def test_ingest_resolve_overlay_ledger(ddl_sandbox: psycopg.Connection, lake: La
     assert st["eligible"] == 1 and st["entered"] == 1
     led = c.execute("select entry_date, entry_px, ret_1m from ideation.expert_signal_ledger").fetchone()
     assert led[0] == date(2026, 10, 23) or led[0] > date(2026, 10, 23)
-    assert led[1] > 0 and led[2] is None  # one month has not elapsed: not matured
+    assert led[1] > 0
+    if (date.today() - led[0]).days < 30:  # not matured yet; later runs see a real return
+        assert led[2] is None
     assert service.update_ledger(c, lake, replace(cfg, ledger_start=date(2026, 11, 1)))["before_start"] == 1

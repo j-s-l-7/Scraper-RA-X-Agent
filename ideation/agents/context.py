@@ -112,7 +112,10 @@ def load_context(ses: Any, settings: Any, base: Base, ids: list[int], today: dat
     f["vendor"] = get(Q.AGENT_VENDOR, ids=ids)
     f["announcements"] = get(Q.AGENT_ANNOUNCEMENTS, ids=ids, since=(a - timedelta(days=2 * 366)).isoformat())
     f["ratings"] = get(Q.AGENT_RATINGS, ids=ids)
-    f["documents"] = get(Q.AGENT_DOCUMENTS, ids=ids)
+    from ideation.agents.relative import nearest  # needs Company, which is defined below
+
+    rivals = {i for x in ids for i in nearest(c.company(x), 3)}
+    f["documents"] = get(Q.AGENT_DOCUMENTS, ids=sorted(rivals | set(ids)))
     f["gaps"] = get(Q.AGENT_GAPS, ids=ids)
     f["rotation"] = get(Q.AGENT_ROTATION)
     f["ideas"] = get(Q.AGENT_IDEAS)

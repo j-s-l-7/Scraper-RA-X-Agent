@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from ideation.agents.facts import Dossier, Quote, Section, Table
 
 MARK = {"good": "+", "bad": "-", "neutral": "=", "unknown": "?"}
-MAX_QUOTES = 6
+MAX_QUOTES = 20
 
 
 def cell(text: str) -> str:
@@ -32,7 +32,8 @@ def table_md(t: Table) -> str:
 
 def quote_md(q: Quote) -> str:
     who = f"{q.speaker}, " if q.speaker else ""
-    return f'> "{cell(q.text)}" ({who}{q.cite()})'
+    topic = f"**{q.topic.replace('_', ' ').capitalize()}.** " if q.topic else ""
+    return f'> {topic}"{cell(q.text)}" ({who}{q.cite()})'
 
 
 def section_md(s: Section, main: Dossier, others: Iterable[Dossier] = (), *, level: int = 2) -> str:

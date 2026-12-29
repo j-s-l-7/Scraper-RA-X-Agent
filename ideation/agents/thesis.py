@@ -19,8 +19,15 @@ STOP = 0.25
 """The balanced profile's stop loss (config/profiles.yaml)."""
 MARGIN_DROP = 3.0
 """Percentage points of operating margin: the results trigger used by the idea lists."""
-SERIOUS = ("gov.", "qual.beneish", "liq.adv")
+AUDIT = ("filings.auditor_modified", "filings.going_concern", "filings.auditor_resigned")
+SERIOUS = ("gov.", "qual.beneish", "liq.adv", *AUDIT)
 """Checks that cap the verdict at cautious when they are bad and of the highest weight."""
+
+
+def scored(k: Check) -> bool:
+    """Text read from filings is shown but not scored, except an auditor's warning: about one extracted guidance
+    figure in seven is misread."""
+    return not k.key.startswith("filings.") or (k.status == "bad" and k.key in AUDIT)
 
 
 def balance_of(checks: list[Check]) -> float | None:
@@ -46,10 +53,9 @@ def line_of(c: Check) -> str:
 def thesis(c: Company, d: Dossier, skip: tuple[str, ...] = ()) -> Section:
     """``skip``: sections left out of the question (the business mode leaves out prices and valuation)."""
     s, a = Section("thesis", "Verdict"), c.ctx.as_of
-    # text extracted from filings is shown but not scored: about one guidance figure in seven is misread
     if "val" in skip:
         skip = (*skip, "peers")
-    checks = [k for k in d.checks() if k.key.partition(".")[0] not in (*skip, "thesis", "filings")]
+    checks = [k for k in d.checks() if k.key.partition(".")[0] not in (*skip, "thesis") and scored(k)]
     good, bad = ([k for k in checks if k.status == x] for x in ("good", "bad"))
     score = balance_of(checks)
     serious = [k for k in bad if k.weight >= 3 and k.key.startswith(SERIOUS)]

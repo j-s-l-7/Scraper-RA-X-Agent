@@ -43,3 +43,33 @@ judgement, not a finding.
 
 The run ends when the grid is done. It is not extended until something wins. Re-ranking every day cannot be tested with
 month-end scores: the forward track record has to judge that part.
+
+---
+
+# Result (30 Dec 2026, one run, 119 months)
+
+**No book passes: 0 of 10,800.** The best was 15 points a year ahead of the benchmark, but the best of that many tries has a
+4-9% chance of looking this good by luck, before the 117 earlier trials are counted.
+
+What the run does show, books on the shipped 3M score only (2,160 books, benchmark 17.2% a year with a worst fall of 44%):
+
+- Averaged over all its books: 4.2 points a year ahead after costs, 90% interval 0.6 to 7.9, p = 0.056. Ahead in 87% of the
+  books. First half +7.3, second half +1.2, and -8.5 in the first four months of 2025: the lead has been shrinking.
+- Boosted trees are worse than the shipped score (p = 0.003, the only comparison that survives correction for 17). No other
+  learned model beats it either.
+
+**Settings taken** (judgements by the rule above, not findings):
+
+| Setting | Taken | Why |
+|---|---|---|
+| Score | shipped 3M | best of five |
+| 1Y score | not used for the book | added nothing (-1.5 points, not significant) |
+| Names | 25 | smaller falls than 15, little lost |
+| Leaves below rank | 0.7 | +1.4 points against 0.9, less trading |
+| Large / mid / small | 34/33/33 | +5.2 points, worst fall 28%. 20/30/50 earned more (+6.9) with a deeper fall (30%); 70/20/10 gave up nearly all of the lead (+0.8, fall 25%) |
+| One industry group | at most 25% | costs 0.5 points against no limit; 15% costs 1.2 |
+| Sizes | by volatility | costs about 1 point, smoother |
+| 200-day filter | no | no effect |
+| Stop | 10-20% under cost | costs about 0.6 points a year; kept as insurance at the owner's request |
+
+Untested, and labelled so wherever they act: looking every day, the evidence checklist, headlines, adding and trimming.

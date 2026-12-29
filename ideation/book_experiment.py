@@ -79,14 +79,15 @@ def load(settings: Any, conn: Any, snap: str) -> tuple[list[G.Month], np.ndarray
         if r < 0.999:
             raise ValueError(f"the rebuilt June score differs from the stored one at {a:%Y-%m}: {r:.4f}")
     oos = {k: dict(iter(rstore.oos(conn, t)[["anchor", "security_id", "p", "score"]].groupby("anchor"))) for k, t in TRIALS.items()}
-    uni = pd.read_parquet(folder / "universe_member.parquet", columns=["anchor", "security_id", "in_u500"])
+    uni = pd.read_parquet(folder / "universe_member.parquet", columns=["anchor", "security_id", "in_u500", "mcap_pit_cr"])
     tech = pd.read_parquet(folder / "features_tech.parquet", columns=["anchor", "security_id", "industry_group", "ma200_gap", "rvol_63"])
     at = {d: i for i, d in enumerate(ses)}
     anchors = [a for a in sorted(set(uni["anchor"])) if a >= FIRST and pd.Timestamp(a) in at and at[pd.Timestamp(a)] + 1 < len(ses)]
     months, bench, days = [], [], []
     for a, b in zip(anchors[:-1], anchors[1:], strict=True):
         i, j = at[pd.Timestamp(a)] + 1, at[pd.Timestamp(b)] + 1
-        ids = [int(s) for s in uni[(uni["anchor"] == a) & uni["in_u500"]]["security_id"] if int(s) in col]
+        u = uni[uni["anchor"] == a].assign(rank=lambda x: x["mcap_pit_cr"].rank(ascending=False)).set_index("security_id")
+        ids = [int(s) for s in u.index[u["in_u500"] & (u["rank"] <= 500)] if int(s) in col]
         cols = np.array([col[s] for s in ids])
         path = pd.DataFrame(close[i : j + 1]).ffill().to_numpy()
         ok = np.isfinite(path[0, cols])
@@ -101,7 +102,8 @@ def load(settings: Any, conn: Any, snap: str) -> tuple[list[G.Month], np.ndarray
             p[(k, 0.0)] = q.to_numpy()
             p[(k, 0.5)] = (0.5 * q + 0.5 * yr.fillna(0.5)).where(q.notna()).rank(pct=True).to_numpy()
         months.append(G.Month(cols, p, t["rvol_63"].fillna(t["rvol_63"].median()).to_numpy(float), (t["ma200_gap"] > 0).to_numpy(),
-                              t["industry_group"].fillna("none").to_numpy(), distances(close[max(0, i - 260) : i][:, cols]), path))  # fmt: skip
+                              t["industry_group"].fillna("none").to_numpy(),
+                              np.digitize(u["rank"].reindex(ids), [100.5, 250.5]), distances(close[max(0, i - 260) : i][:, cols]), path))  # fmt: skip
         bench.append(float(np.nanmean(path[-1, cols] / path[0, cols]) - 1))
         days.append(str(a))
     from ideation.portfolio.config import load_costs

@@ -32,12 +32,12 @@ RECENCY = 0.05
 PER_DOC = 3
 MAX_TERMS = 24
 
-_STOPWORDS = frozenset(  # noqa: SIM905
+_STOPWORDS = frozenset(
     """
 a about all an and any are as at be been being by can company could did do does for from had has have how i if in into
 is it its many may me might much of on or our over said say says should so such tell than that the their them then
 there these they this those to us was we were what when where which who whom why will with would you your
-""".split()
+""".split()  # noqa: SIM905
 )
 _QUERY = re.compile(r'"([^"]*)"|([^\W_]+)')
 

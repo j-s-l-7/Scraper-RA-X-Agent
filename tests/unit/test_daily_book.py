@@ -17,7 +17,7 @@ def view(**kw):
 
 
 def name(i=1, rank=0.95, size=0, group="g", away=0.15, schemes=2, above50=True, houses=2, cyclical=False, crowd=(), **kw):
-    return B.Name(i, f"S{i:03d}", rank, size, group, away, view(**kw), above50, schemes, houses, cyclical, crowd)
+    return B.Name(i, f"S{i:03d}", rank, size, group, away, view(**{"verdict": "favourable", **kw}), above50, schemes, houses, cyclical, crowd)
 
 
 def held(i=1, weight=0.10, gain=0.0, rested=True, verdict="mixed"):
@@ -173,3 +173,8 @@ def test_a_foreign_agent_reads_its_own_prices():
 
 def test_a_company_without_news_is_studied_again_every_evening():
     assert L.the_rest([1, 2, 3, 4], {2}, {1, 4}) == [3, 1, 4]
+
+
+def test_mixed_evidence_is_not_bought_but_a_holding_may_stay():
+    assert B.decide({1: name(verdict="mixed")}, [], {})[0].action == "WATCH"
+    assert one(held(weight=0.10), name(verdict="mixed")).action == "HOLD"

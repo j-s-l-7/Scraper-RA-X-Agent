@@ -128,6 +128,8 @@ def refuse(n: Name) -> list[str]:
         out.append("the evidence is cautious" + (f" ({'; '.join(v.against[:2])})" if v.against else ""))
     elif v.verdict is None or v.verdict.startswith("not enough"):
         out.append("there is not enough data for a view")
+    elif v.verdict != "favourable":
+        out.append(f"the evidence is {v.verdict}, and a book this small only buys on favourable evidence")
     if len(n.crowd) > 1:
         out.append("the other agents warn: " + " and ".join(n.crowd))
     return out

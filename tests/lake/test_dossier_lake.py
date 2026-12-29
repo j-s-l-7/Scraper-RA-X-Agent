@@ -73,7 +73,8 @@ def test_numbers_equal_direct_sql(built, symbol: str) -> None:
     assert d.get("thesis.rev_bar") == pytest.approx(sales[3])
     assert d.get("snap.price") == pytest.approx(px["c"].iloc[0])
     assert d.get("liq.adv20") == pytest.approx(px["cr"].iloc[:20].mean(), rel=0.01)
-    assert d.get("thesis.stop") == pytest.approx(0.75 * px["c"].iloc[0])
+    assert 10 <= d.get("thesis.stop_pct") <= 20
+    assert d.get("thesis.stop") == pytest.approx((1 - d.get("thesis.stop_pct") / 100) * px["c"].iloc[0])
     assert d.get("val.pe_median") == pytest.approx(d.meta["pe_median"], rel=0.005)
     if d.get("own.prom") is not None:
         assert d.get("own.prom") == pytest.approx(d.meta["promoter"][0], abs=0.01)

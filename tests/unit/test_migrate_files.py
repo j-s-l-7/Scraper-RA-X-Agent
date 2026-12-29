@@ -25,7 +25,7 @@ EXPECTED_TABLES = {
     # recommendation ledger (P9): migration 070
     "recommendation", "recommendation_mark",
     # chat feedback and alerts: migration 071
-    "feedback", "alert",
+    "feedback", "agent", "agent_event", "agent_view", "alert", "trade",
 }  # fmt: skip
 
 

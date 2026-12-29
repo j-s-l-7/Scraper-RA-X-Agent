@@ -130,3 +130,7 @@ These figures come from the same months the settings were chosen on, so the futu
 
 **Consensus rule taken:** the company's own agent can stop a purchase alone; the Indian group and the foreign trade can when
 both warn. One outside warning is printed next to the purchase.
+
+**Added after reading the first full draft (30 Dec 2026), untested:** a purchase needs favourable evidence, not merely evidence
+that is not cautious. The draft had bought a company with losses and dilution on its rank alone. A holding may stay when its
+evidence turns mixed.

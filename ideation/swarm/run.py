@@ -218,6 +218,8 @@ def daily_cmd(
                 raise RuntimeError(f"{len(failed)} company pages failed, the first: {failed[0]}")
             theses = {i: thesis_of(d) for i, d in pages.items()}
             say(f"{len(pages)} studies done")
+            for i, why in failed:
+                say(f"study failed: {table['symbol'].get(i, i)}, {why}")
 
             abroad = W.study(ABROAD, R.abroad(ABROAD, R.TOTAL - len(table)), workers)
             verdicts = {i: t.get("verdict") for i, t in (known | theses).items()}

@@ -335,7 +335,7 @@ fixed rules, not by a language model:
   are no accounts or filings behind them, so they can only warn.
 
 Then the book decides. It holds ten large and mid companies in roughly equal parts, at most three from one industry group. A name is
-bought when its three-month rank is in the top quarter and its own agent does not object. It is refused too when both its Indian
+bought when its three-month rank is in the top quarter and its own agent finds the evidence favourable. It is refused too when both its Indian
 industry and the same trade abroad warn. It is sold at a stop 10-20% under cost, when its case breaks, or when its rank stays low for
 three evenings. A gain of 15% starts a review, not a sale. **No version of this book passed the test set for it in advance**
 (`docs/plan/10_BOOK_EXPERIMENT.md`), and every order is on paper. Your own purchases can be entered on the India page.

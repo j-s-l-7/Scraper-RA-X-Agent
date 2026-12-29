@@ -21,7 +21,7 @@ from ideation.claims import topics as T
 from ideation.claims.pages import Pages, body_lines, flat, sentences
 from ideation.claims.speakers import split_turns
 
-VERSION = "record-12"
+VERSION = "record-14"
 """Bump when a rule in promises.py, figures.py, when.py or storyline.py changes: it is part of the cache key."""
 CALLS, DECKS = 12, 12
 MONTHS = 40
@@ -68,6 +68,7 @@ def read_call(pages: Pages, said: date, label: str, check: Check) -> dict[str, A
         "promises": _verified(P.read_promises(sents, said, common), check),
         "events": _verified(P.read_events(sents, said, common), check),
         "words": P.vocabulary(sents),
+        "heard": P.every_word(t for _, t in pages),
         "subjects": storyline.subjects(sents, common, {t.speaker for t in turns}),
     }
 
@@ -81,7 +82,7 @@ def read_deck(pages: Pages, said: date, check: Check) -> dict[str, Any]:
         for s in sentences(flat(block))
         if 6 <= len(s.split()) <= 60 and sum(c.isdigit() for c in s) / len(s) < 0.18
     ]
-    return {"n": 0, "events": _verified((e for e in P.read_events(sents, said) if e.kind == "done"), check)}
+    return {"n": 0, "heard": P.every_word(t for _, t in pages), "events": _verified((e for e in P.read_events(sents, said) if e.kind == "done"), check)}
 
 
 def source(doc: Any, data: dict[str, Any], period: str) -> P.Source:
@@ -94,6 +95,7 @@ def source(doc: Any, data: dict[str, Any], period: str) -> P.Source:
         [P.unpack(P.Event, x) for x in data["events"]],
         data.get("words", {}),
         doc,
+        frozenset(data.get("heard", ())),
     )
 
 

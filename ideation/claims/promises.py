@@ -386,6 +386,10 @@ def _core(s: str, a: int, b: int, m: re.Match[str], common: frozenset[str]) -> t
 _FUTURE_AFTER = _rx(r"^\W*(?:(?:its|the|our|a|an)\s+)?(?:first|full|one|two|\d+)\s+(?:\w+\s+){0,2}(?:quarter|year|month)|\b(?:nearly|almost|partial\w*|substantially|will|expected|scheduled|remaining|balance|rest|under (?:construction|progress))\b")
 
 
+def every_word(texts: Iterable[str]) -> list[str]:
+    return sorted({_stem(p) for t in texts for w in _WORD.findall(t) for p in (w, *w.split("-")) if len(p) > 2})
+
+
 def vocabulary(sents: list) -> dict[str, int]:
     """Sentences per word stem: how distinctive a word is at this company, and whether a thing is mentioned at all."""
     n: Counter[str] = Counter()
@@ -422,6 +426,8 @@ class Source:
     events: list[Event] = field(default_factory=list)
     words: dict[str, int] = field(default_factory=dict)
     ref: object = None
+    heard: frozenset[str] = frozenset()
+    """Every word of the whole document, tables and questions included: only to tell silence from a mention."""
 
 
 @dataclass
@@ -622,7 +628,7 @@ def _settle(t: Trail, sources: list[Source], rarity: Rarity, as_of: date) -> Non
         keys = rarity.names(t.promise.thing) | rarity.nouns(t.promise.thing) | set(t.promise.thing.amounts)
         if not later:
             t.status = NO_CALL
-        elif t.promise.topic == DEBT or any(w in x.words for x in later for w in keys):
+        elif t.promise.topic == DEBT or any(w in x.words or w in x.heard for x in sources if x.said > due for w in keys):
             t.status = MENTIONED
 
 

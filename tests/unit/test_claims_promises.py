@@ -112,6 +112,11 @@ def test_silence_is_no_later_mention_and_a_mention_is_not_a_result():
     assert follow(call(FIRST, PROMISE), spoke).status == P.MENTIONED
 
 
+def test_a_name_in_a_later_slide_table_is_not_silence():
+    deck = P.Source(date(2025, 11, 6), "Nov 2025", "concall_ppt", 0, heard=frozenset(P.every_word(["Quillonpur | 35 | Dec-25"])))
+    assert follow(call(FIRST, PROMISE), call(date(2025, 11, 5), FILLER), deck).status == P.MENTIONED
+
+
 def test_not_due_and_no_later_call_are_told_apart():
     assert follow(call(FIRST, PROMISE), on=date(2025, 8, 1)).status == P.NOT_DUE
     assert follow(call(FIRST, PROMISE)).status == P.NO_CALL

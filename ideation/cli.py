@@ -28,6 +28,7 @@ def _register_subapps() -> None:
     import ideation.backtest_cli  # noqa: F401  (adds --kind portfolio|pick to the backtest group)
     from ideation.api.app import serve_cmd
     from ideation.bakeoff.cli import backtest_app, train_cmd
+    from ideation.book_experiment import book_cmd
     from ideation.chat.cli import ask_cmd
     from ideation.experts.cli import app as experts_app
     from ideation.features.cli import app as features_app
@@ -57,6 +58,7 @@ def _register_subapps() -> None:
     app.add_typer(alerts_app, name="alerts")
     app.command("weekly")(weekly_cmd)
     app.command("daily")(daily_cmd)
+    app.command("experiment")(book_cmd)
     app.add_typer(universe_app, name="universe")
     app.add_typer(labels_app, name="labels")
     app.add_typer(text_app, name="text")

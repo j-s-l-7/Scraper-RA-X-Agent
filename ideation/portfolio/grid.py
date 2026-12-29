@@ -1,4 +1,3 @@
-# ruff: noqa: E501
 """The book experiment of ``docs/plan/10_BOOK_EXPERIMENT.md``: every combination of book rules on stored scores."""
 
 from __future__ import annotations
@@ -23,6 +22,7 @@ class Book:
     keep: float
     sizing: str
     industry: float
+    mix: str
     trend: bool
     stop: bool
 
@@ -34,6 +34,7 @@ GRID: dict[str, tuple[Any, ...]] = {
     "keep": (0.9, 0.7, 0.5),
     "sizing": ("equal", "invvol"),
     "industry": (1.0, 0.25, 0.15),
+    "mix": ("free", "70/20/10", "50/30/20", "34/33/33", "20/30/50"),
     "trend": (False, True),
     "stop": (False, True),
 }
@@ -53,9 +54,19 @@ class Month:
     vol: np.ndarray
     up: np.ndarray
     group: np.ndarray
+    size: np.ndarray
+    """0 large, 1 mid, 2 small"""
     dist: np.ndarray
     path: np.ndarray
     """closes, sessions x panel columns, from this month's trading day to the next one's; forward-filled"""
+
+
+def places(mix: str, names: int) -> list[int]:
+    """Places per size. Rounding differences go to the largest size."""
+    if mix == "free":
+        return [names] * 3
+    n = [round(int(x) / 100 * names) for x in mix.split("/")]
+    return [names - n[1] - n[2], n[1], n[2]]
 
 
 def choose(b: Book, m: Month, held: set[int]) -> np.ndarray:
@@ -65,13 +76,15 @@ def choose(b: Book, m: Month, held: set[int]) -> np.ndarray:
     mine = np.isin(m.ids, list(held)) if held else np.zeros(len(p), bool)
     first = np.where(mine & ok & (p >= b.keep))[0]
     fresh = np.where(~mine & ok & (m.up if b.trend else True))[0]
-    order = [*first[np.argsort(-p[first], kind="stable")], *fresh[np.argsort(-p[fresh], kind="stable")][: 6 * b.names]]
+    order = [*first[np.argsort(-p[first], kind="stable")], *fresh[np.argsort(-p[fresh], kind="stable")]]
     most = max(1, int(np.floor(b.industry * b.names + 1e-9)))
+    room = places(b.mix, b.names)
     out: list[int] = []
     count: dict[Any, int] = {}
     for j in order:
         g = m.group[j]
-        if count.get(g, 0) < most:
+        if count.get(g, 0) < most and room[m.size[j]] > 0:
+            room[m.size[j]] -= 1
             out.append(int(j))
             count[g] = count.get(g, 0) + 1
             if len(out) == b.names:

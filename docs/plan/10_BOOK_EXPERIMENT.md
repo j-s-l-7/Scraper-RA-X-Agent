@@ -3,13 +3,14 @@
 Question: which way of turning the stored scores into a book of shares does best after costs, and is any of it better than
 owning the whole liquid pool in equal parts?
 
-**Data.** Walk-forward scores already stored (made without seeing the months they score), month ends 2014-01 to 2025-05.
+**Data.** Walk-forward scores already stored (made without seeing the months they score), month ends 2015-06 to 2025-05
+(before mid-2015 the market values known on the day are missing for 19 names in 20, so size rules cannot be tested).
 No path is read after 2025-06-30; the sealed period stays sealed. Tables that begin too late to be tested are left out:
 analyst estimates (from Oct 2026), exchange announcements (from 2026), derivatives (from Jul 2024).
 
 **Book.** Decide at a month-end close, trade at the next close. Costs: `config/costs.yaml` plus 0.12% slippage a side.
 
-**Grid: 2,160 books.** Every combination is run and counted.
+**Grid: 10,800 books.** Every combination is run and counted.
 
 | Setting | Values |
 |---|---|
@@ -19,13 +20,18 @@ analyst estimates (from Oct 2026), exchange announcements (from 2026), derivativ
 | A held name leaves below this rank | 0.9, 0.7, 0.5 |
 | Sizes | equal, inverse of volatility |
 | Most in one industry group | no limit, 25%, 15% |
+| Large / mid / small, share of names | no rule, 70/20/10, 50/30/20, 34/33/33, 20/30/50 |
 | Buy only above the 200-day average | no, yes |
 | Stop | none, 10-20% under cost by volatility |
 
-**Benchmark.** The 500 most traded names, equal parts, renewed monthly, no costs charged (which favours the benchmark).
+**Size** follows the regulator's lists, by market value known on the day: large = the 100 largest companies, mid = 101 to
+250, small = 251 to 500. Everything smaller is a micro cap and is left out of every book and of the benchmark. The industry
+limit and the size mix were added to this plan before the first run.
+
+**Benchmark.** The most traded 500 names less micro caps, equal parts, renewed monthly, no costs charged (which favours the benchmark).
 
 **A book is adopted only if all hold:**
-1. its excess return survives a bootstrap of the best of all 2,160 (blocks of 6 months, p < 0.05), and its p-value times
+1. its excess return survives a bootstrap of the best of all 10,800 (blocks of 6 months, p < 0.05), and its p-value times
    the 117 earlier trials and exit rules is also under 0.05;
 2. at least 3 points a year ahead of the benchmark after costs;
 3. ahead in both halves of the period;

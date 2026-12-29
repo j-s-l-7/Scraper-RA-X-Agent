@@ -169,3 +169,7 @@ def test_a_foreign_agent_reads_its_own_prices():
     assert one(up, np.ones(300))["stance"] == "rising"
     assert one(up[::-1], np.ones(300))["stance"] == "falling"
     assert one(up[:30], np.ones(30))["stance"] == "no view"
+
+
+def test_a_company_without_news_is_studied_again_every_evening():
+    assert L.the_rest([1, 2, 3, 4], {2}, {1, 4}) == [3, 1, 4]

@@ -327,6 +327,19 @@ the same day, coverage, stable ranks), builds a page for every name involved, de
 
 The evidence checklist can only hold a name back. It never promotes one, because it is not a tested signal.
 
+**Evening run.** `ideation daily` is the agent layer (`ideation/swarm/`). There are 11,000 agents, one for each company, and they work by
+fixed rules, not by a language model:
+
+- **2,618 in India** study accounts, filings, calls, holders, futures and prices every evening, and keep their thesis and its history.
+- **8,382 abroad** (the most traded companies elsewhere) study prices and volumes and their place in their industry worldwide. There
+  are no accounts or filings behind them, so they can only warn.
+
+Then the book decides. It holds ten large and mid companies in roughly equal parts, at most three from one industry group. A name is
+bought when its three-month rank is in the top quarter and its own agent does not object. It is refused too when both its Indian
+industry and the same trade abroad warn. It is sold at a stop 10-20% under cost, when its case breaks, or when its rank stays low for
+three evenings. A gain of 15% starts a review, not a sale. **No version of this book passed the test set for it in advance**
+(`docs/plan/10_BOOK_EXPERIMENT.md`), and every order is on paper. Your own purchases can be entered on the India page.
+
 **Research pages.** Verdict, growth, quality, balance sheet, filings (verbatim quotes with the page), valuation (multiples, history, what
 the price assumes, scenarios), competitors, industry, price action, liquidity, owners, events, governance, and what is missing.
 
@@ -391,7 +404,8 @@ Run everything with `uv run ideation <command>`. Only the checkout on `main` app
 `labels build --force`. Features must precede the universe because the feature-completeness filter reads them.
 
 | `weekly [--draft] [--skip-data] [--llm]` | The weekly pack; `--draft` records nothing, `--llm` adds written notes on new names (costs money) | ~2 min on stored scores; longer with the data refresh |
-| `daily` | Alerts, crossed stops and announcements on the newest closes | seconds |
+| `daily [--draft] [--skip-data] [--wake N]` | The evening run: every agent studies, then buy, sell, add, trim or hold for each name of the paper book; `--draft` records nothing | ~15 min plus the data refresh |
+| `experiment`, `experiment-2` | The registered book experiments (`docs/plan/10_BOOK_EXPERIMENT.md`) | minutes |
 | `ask "question" [--mode …]` | The chat in the terminal | seconds |
 | `serve` | The local API on port 8100 | keeps running |
 | `predict`, `ideas`, `portfolio --capital N`, `pick --capital N` | Scores, lists, books, single pick | 1 s to 5 min |

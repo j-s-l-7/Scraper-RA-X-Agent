@@ -2225,3 +2225,13 @@ pages. `insider_transaction` and `mf_holding` are on the backtest ban list.
 - Not available in the data: option strikes and prices (so no open-interest strikes or implied move); fund portfolios
   of one house only (DSP, 33 companies).
 - Futures positions are context only and are left out of the verdict score. None of the new rules is backtested.
+
+## P8 agents and the daily book (branch `phase-8-research-engine`)
+
+- `ideation/swarm/`: roster (11,000), daily look, foreign price study (`world.py`), book rules, evening run, report. Migration 072
+  (agent, agent_view, agent_event, trade) applied. `ideation/portfolio/{exits,grid,grid2}.py` and `docs/plan/10_BOOK_EXPERIMENT.md`
+  hold three rounds of experiments: 10,800, 54 and 8 books on 119 months. **None of the first two rounds' books met the pass mark.**
+- The third round's foreign veto costs 3.5 points a year (90% interval 1.0 to 6.1), so foreign agents warn but cannot refuse alone.
+- Not tested on past data: daily timing, evidence checks, adding, trimming, the mutual fund rule and the two-warning rule.
+- API: `/api/daily`, `/api/agents`, `/api/agent/{id}`, `/api/trades`.
+- Auditor warnings no longer fire on a joint venture's going-concern note, a committee's duties, or a denial (`claims-3`).

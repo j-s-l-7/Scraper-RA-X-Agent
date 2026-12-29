@@ -211,9 +211,9 @@ def daily_cmd(
             events = [*L.price_events(base.prices, table), *L.news_events(news, table["symbol"].to_dict()), *L.report_events(table, before)]
             must = {p.company_id for p in held} | {o.company_id for o in calls} | {int(i) for i in pool.index[pool["rank"] >= B.ENTER]}
             want = L.to_wake([e for e in events if e.company_id in table.index], must & set(table.index), wake)
-            fresh = [int(i) for i in table.index[~table.index.isin([*known, *want])]][: max(0, wake - len(want))]
-            say(f"{len(table)} companies looked at, {len(events)} events; full study of {len(want)} with news or in play and {len(fresh)} never studied")
-            pages, failed = build.dossiers([*want, *fresh], today, workers=workers)
+            others = L.the_rest([int(i) for i in table.index], set(want), set(known))[: max(0, wake - len(want))]
+            say(f"{len(table)} companies looked at, {len(events)} events; full study of {len(want)} with news or in play and {len(others)} others")
+            pages, failed = build.dossiers([*want, *others], today, workers=workers)
             if len(failed) > 0.05 * max(1, len(want)):
                 raise RuntimeError(f"{len(failed)} company pages failed, the first: {failed[0]}")
             theses = {i: thesis_of(d) for i, d in pages.items()}

@@ -12,7 +12,7 @@ done
 | Job | When | What |
 |---|---|---|
 | `api` | at login, kept running | research API on `127.0.0.1:8100` |
-| `daily` | Monday to Friday, 21:30 | alerts, stops and announcements on the newest closes |
+| `daily` | Monday to Friday, 21:30 | the evening run: refreshes data and scores, all 11,000 agents study, decisions recorded in the paper book (about 30 minutes) |
 | `weekly` | Saturday, 10:00 | the full weekly pack, recorded in the track record |
 
 A job due while the Mac sleeps runs once when it wakes. The weekly job writes rule-based notes; add `<string>--llm</string>` after

@@ -113,6 +113,11 @@ def to_wake(events: list[Event], must: set[int], limit: int) -> list[int]:
     return [*sorted(must), *rest[: max(0, limit - len(must))]]
 
 
+def the_rest(every: list[int], chosen: set[int], known: set[int]) -> list[int]:
+    """Everyone not chosen yet, those never studied first."""
+    return sorted((i for i in every if i not in chosen), key=lambda i: i in known)
+
+
 def stance(row: pd.Series, ranks: dict[str, float | None], thesis: dict[str, Any], decided: tuple[str, str] | None) -> tuple[str, str]:
     """``(stance, reason)`` of one Indian company today. A decision of the book stands as it is."""
     if decided:

@@ -21,7 +21,7 @@ from ideation.claims import topics as T
 from ideation.claims.pages import Pages, body_lines, flat, sentences
 from ideation.claims.speakers import split_turns
 
-VERSION = "record-7"
+VERSION = "record-8"
 """Bump when a rule in promises.py, figures.py, when.py or storyline.py changes: it is part of the cache key."""
 CALLS, DECKS = 12, 12
 MONTHS = 40

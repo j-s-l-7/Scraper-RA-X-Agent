@@ -41,6 +41,7 @@ _NOT = _rx(
     r"subsidiar\w+|joint venture|jv|standalone|basis points|bps|higher by|lower by|additional|incremental|cagr|cumulative|each|per|run[- ]?rate|exit(?:ing)?|earlier|previously|potential|peak|"
     r"steady state|capacity|at least one|spent|incurred|approved|capitali[sz]ed|out of|hospitals?|(?:food|\w+ing|\w+al|\w+ic|\w+ts|new|this|that|core) business|on the \w+ side)\b|n't\b|\$|\busd\b|dollar|\?"
 )
+_PART_FIRST = re.compile(r"^\W*(?:(?:And|So),?\s+)?(?:Starting (?:by|with|from)\b|Consolidated [A-Z]{2,}\b|(?:In|For|On|At) (?!FY|Q[1-4]|H[12]|EBITDA|INR|Rs|CY)(?:the )?[A-Z][A-Za-z]+(?: [A-Za-z]+)?,)")
 _REVISED = _rx(r"\b(?:revis\w+|retired|upgrad\w+|downgrad\w+|previous(?:ly)?|initial(?:ly)?|earlier|original(?:ly)?|bump\w*|instead of|incurred|spent)\b")
 _CLAUSE = re.compile(r"(?i);\s*|,?\s+(?:but|while|whereas|because|although|versus|vs\.?|compared (?:to|with)|as against)\s+|\.\s+|,\s+(?:and\s+)?(?:we|which|where|this|so)\s+")
 _STANDING = _rx(r"\b(?:maintain\w*|sustain\w*|guid\w+|band|target(?:ing|ed)?|should be|will be|achiev\w+|expect\w*|deliver)\b")
@@ -129,7 +130,8 @@ def _quarter(part: str, said: date) -> Quarterly | None:
 def read(s: str, said: date) -> list[G.Guidance]:
     """Every figure the sentence promises for the whole company and one named period."""
     s = flat(s).replace("–", "-").replace("—", "-").replace("’", "'")
-    if len(s) > 480 or not G._AHEAD.search(s) or G.disqualified_by_echo(s):
+    s = re.sub(r"(?i)\brange from\b", "range of", s)
+    if len(s) > 480 or _PART_FIRST.search(s) or not G._AHEAD.search(s) or G.disqualified_by_echo(s):
         return []
     if _REVISED.search(s) or len({w.last for w in W.find(s, said) if w.last > said}) > 1:
         return []  # the old figure beside the new one, or two target dates

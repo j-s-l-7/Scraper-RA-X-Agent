@@ -103,13 +103,15 @@ _HEDGE = _rx(
 )
 _OTHERS = _rx(
     r"\b(?:they|he|she|you (?:will|can|should|have)|you'll|government|govt|customers?|clients?|competitors?|competition|industry|regulators?|ministry|nhai|railways|vendors?|suppliers?|developers?|"
-    r"discoms?|state|tenders?|bids?|regulations?|guidelines?|polic(?:y|ies)|npci|rbi|sebi|trai|globally|worldwide|regime)\b"
+    r"discoms?|state|tenders?|bids?|regulations?|guidelines?|polic(?:y|ies)|npci|rbi|sebi|trai|globally|worldwide|regime|officers|dfc|freight corridor|industry's|country|nation(?:al)?|installed capacity)\b"
 )
 _TRIAL = _rx(r"\b(?:trials?|pilot|mechanical(?:ly)?|ramp(?:ed|ing)?[- ]?up|stabili[sz]\w+|clinical|stud(?:y|ies)|audit|validation|qualification|testing|commissioning activit\w+|quarter[- ]on[- ]quarter)\b")
-_AFTER = _rx(r"\b(?:once|after|when|until|till|since|post|following|as soon as|before|nearing)\b[^,;]{0,60}$|\bwith (?:the )?$")
+_AFTER = _rx(r"\b(?:once|after|when|until|till|since|post|following|as soon as|before|nearing)\b[^,;]{0,60}$|\bwith (?:the )?$|\b(?:years?|months?|quarters?) of $")
+_THEIR_LAUNCH = re.compile(r"\b[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)*\s+(?:also\s+)?$")
+"""A name as the subject of "will launch": a customer's or partner's product."""
 _COUNTED = _rx(r"\b\d+[\w\s,-]{0,40}?\b(?:stores|branches|outlets|restaurants|cent(?:er|re)s|showrooms|products|launches|sites|cities|towns)\b")
 """So many outlets or products: "launched" would not say how many of them."""
-_SAID_BY = _rx(r"\?\s*$|\byou (?:said|mentioned|have said|had said|guided|indicated|told)\b")
+_SAID_BY = _rx(r"\?\s*$|\b(?:asked me|interview|news|demand (?:is|will|to)|ambassador)\b|\byou (?:said|mentioned|have said|had said|guided|indicated|told)\b")
 
 # ── the thing ────────────────────────────────────────────────────────────────────────────────────────────────
 _UNIT = (
@@ -170,7 +172,7 @@ def _amount(m: re.Match[str]) -> str:
 
 _QUOTING = re.compile(r"\b(?:[Aa]s\s+)?(?:Mr\.?\s+|Ms\.?\s+|Dr\.?\s+)?[A-Z][A-Za-z]+(?:\s+[A-Z][a-z]+)?(?:\s*(?:ji|sir|Ji|Sir))?\s+(?:said|mentioned|told|explained|says)\b|\b(?:Mr|Ms|Mrs|Dr|Shri)\.?\s+[A-Z][A-Za-z.]+(?:\s+[A-Z][A-Za-z]+)?|^(?:And\s+|So,?\s+)?[A-Z][a-z]+ing\b")
 """A colleague named as the source is not what the promise is about."""
-_KIND = _rx(rf"((?:[a-z][\w-]*\s+){{1,4}})(?={_ASSET}\b)|\b(?:launch(?:ed|ing)?|roll(?:ed|ing)?[- ]out|introduc\w+)\s+((?:[\w-]+\s*){{1,7}})|((?:[\w-]+\s+){{1,4}})(?:products?|solutions?|platforms?|brands?|models?|variants?|programs?|programmes?)\b")
+_KIND = _rx(rf"((?:[a-z][\w-]*\s+){{1,4}})(?={_ASSET}\b)|\b(?:launch(?:ed|ing)?|roll(?:ed|ing)?[- ]out|introduc\w+)\s+((?:(?!(?:in|by|from|during|this|next|that|which|will|to|on|at|for|and)\b)[\w-]+\s*){{1,6}})|((?:[\w-]+\s+){{1,4}})(?:products?|solutions?|platforms?|brands?|models?|variants?|programs?|programmes?)\b")
 
 
 def thing_of(s: str, common: frozenset[str] | set[str]) -> Thing:
@@ -240,18 +242,23 @@ def read_promises(sents: list, said: date, common: frozenset[str] | None = None)
     return out
 
 
-_LIST = re.compile(r"\s*,\s*(?:and\s+)?|\s+(?:and|&|as well as)\s+", re.IGNORECASE)
+_NAMED = rf"[A-Z][\w&]*(?:[- ][A-Z][\w&]*)*(?:\s+(?i:{_ASSET}))?"
+_LIST = re.compile(rf"\b{_NAMED}(?:,\s*{_NAMED})*,?\s+(?:and|&)\s+(?:in\s+|the\s+)?{_NAMED}(?=\s*(?:$|[.,]|(?i:{_ASSET}|is|are|will|projects?|sites?|locations?|by|in|expected|scheduled|to)\b))")
+_FOR_THEM = _rx(r"\b(?:support|supply|serve|cater|for|with|of|from|between)\b[\w\s]{0,20}$")
+_BETWEEN = re.compile(r",\s*(?:and\s+)?|\s+(?:and|&)\s+")
 
 
 def _each(p: Promise, common: frozenset[str]) -> list[Promise]:
     """"The Dahej and Vizag plants will be commissioned" makes two promises, each with its own fate."""
     if len(p.thing.names) < 2 or p.thing.amounts or p.thing.parts:
         return [p]
-    items = [thing_of(x, common).names for x in _LIST.split(p.label)]
-    items = [x for x in items if x]
-    if len(items) < 2 or len(items) > 6:
+    m = _LIST.search(p.label)
+    if m is None or _FOR_THEM.search(p.label[: m.start()]):
         return [p]
-    return [replace(p, thing=replace(p.thing, names=x)) for x in items]
+    items = [x for part in _BETWEEN.split(m.group(0)) if (x := thing_of(part, common).names)]
+    if not 2 <= len(items) <= 6 or {w for x in items for w in x} != set(p.thing.names):
+        return [p]
+    return [replace(p, thing=replace(p.thing, names=x, core=tuple(w for w in p.thing.core if w not in p.thing.names or w in x))) for x in items]
 
 
 def _act(m: re.Match[str]) -> tuple[int, int]:
@@ -286,6 +293,8 @@ def _promise(s: str, sent, topic: str, m: re.Match[str], said: date, common: fro
     part = s[a:b]
     if _HEDGE.search(part.replace("May ", "")) or _OTHERS.search(s[a : m.end()]) or _TRIAL.search(s) or _AFTER.search(s[a : _act(m)[0]]) or _SAID_BY.search(s) or _COUNTED.search(part):
         return None
+    if topic == LAUNCH and _THEIR_LAUNCH.search(s[a : m.start()]) and m.group("act") and not re.search(r"(?i)\b(?:we|our|us)\b", s[a : m.end()]):
+        return None
     dates = [w for w in W.find(s, said) if a <= w.start < b]
     due = _due(dates, m)
     if due is None:
@@ -295,7 +304,7 @@ def _promise(s: str, sent, topic: str, m: re.Match[str], said: date, common: fro
     if _topic(part, topic) is None:
         return None
     about = _about(s, a, b, due, dates)
-    thing = thing_of(about, common)
+    thing = thing_of(s if topic == DEBT else about, common)
     if not (thing.names or thing.amounts or len(thing.nouns) > 1) and topic != DEBT:
         return None
     return Promise(topic, s, sent.page, sent.speaker, due.label, due.first, due.last, thing, about)
@@ -483,6 +492,11 @@ def _clash(a: Thing, b: Thing) -> bool:
     return any(ua[u] not in b.amounts and ub[u] not in a.amounts for u in ua.keys() & ub.keys())
 
 
+def _telling(amount: str) -> bool:
+    """A figure like 0.45 or 850 identifies a project; 5,000 does not."""
+    return len(amount.split()[0].replace(".", "").strip("0")) >= 2
+
+
 def same_thing(a: Thing, b: Thing, rarity: Rarity, both: bool = False) -> bool:
     """Whether ``b``, said later, is about the project or product of ``a``. Doubt counts as no. The remainder of a
     pipeline speaks for the pipeline; the pipeline does not speak for one section of it. ``both``: two promises, so neither may name something the other lacks."""
@@ -498,7 +512,7 @@ def same_thing(a: Thing, b: Thing, rarity: Rarity, both: bool = False) -> bool:
         return False
     if ka and kb and not nouns:
         return False  # the same site, another product
-    if amounts:
+    if amounts and (names or nouns or any(_telling(x) for x in amounts)):
         return True
     if names and nouns:
         return True
@@ -513,9 +527,23 @@ def same_thing(a: Thing, b: Thing, rarity: Rarity, both: bool = False) -> bool:
 _PROVES = {COMMISSION: (COMMISSION,), COMPLETE: (COMPLETE, COMMISSION), LAUNCH: (LAUNCH,), DEAL: (DEAL,), DEBT: (DEBT,)}
 
 
+def _same_debt(a: Thing, b: Thing) -> bool:
+    """The company's own debt, or the same subsidiary's."""
+    return set(b.names) <= set(a.names)
+
+
+def _again(old: Promise, new: Promise, rarity: Rarity) -> bool:
+    """The same promise made once more, perhaps with another date."""
+    if old.topic != new.topic:
+        return False
+    return _same_debt(old.thing, new.thing) if old.topic == DEBT else same_thing(old.thing, new.thing, rarity, True)
+
+
 def _reports(p: Promise, e: Event, rarity: Rarity) -> bool:
     if p.topic == DEBT:
-        return e.topic == DEBT
+        return e.topic == DEBT and _same_debt(p.thing, e.thing)
+    if e.kind == "late" and not (set(p.thing.names) & set(e.thing.names) or set(p.thing.nouns) & set(e.thing.nouns)):
+        return False
     if e.kind == "done" and e.topic not in _PROVES[p.topic]:
         return False
     return same_thing(p.thing, e.thing, rarity)
@@ -549,13 +577,13 @@ def follow(sources: Iterable[Source], as_of: date) -> list[Trail]:
     for i, src in enumerate(sources):
         fresh: list[Trail] = []
         for p in src.promises:
-            twin = next((t for t in fresh if t.promise.topic == p.topic and same_thing(t.promise.thing, p.thing, rarity, True)), None)
+            twin = next((t for t in fresh if _again(t.promise, p, rarity)), None)
             if twin is not None:  # said twice on one call; two dates for what reads as one thing settle nothing
                 twin.unsure |= p.first > twin.promise.last or twin.promise.first > p.last
                 continue
             fresh.append(Trail(p, src))
         for t in fresh:
-            old = next((o for o in reversed(trails) if o.promise.topic == t.promise.topic and o.status not in _DONE and same_thing(o.promise.thing, t.promise.thing, rarity, True)), None)
+            old = next((o for o in reversed(trails) if o.status not in _DONE and _again(o.promise, t.promise, rarity)), None)
             if old is None:
                 t.unsure |= any(e.kind == "done" and _reports(t.promise, e, rarity) for x in sources[: i + 1] for e in x.events)
                 trails.append(t)
@@ -594,7 +622,7 @@ def _settle(t: Trail, sources: list[Source], rarity: Rarity, as_of: date) -> Non
         keys = rarity.names(t.promise.thing) | rarity.nouns(t.promise.thing) | set(t.promise.thing.amounts)
         if not later:
             t.status = NO_CALL
-        elif any(w in x.words for x in later for w in keys):
+        elif t.promise.topic == DEBT or any(w in x.words for x in later for w in keys):
             t.status = MENTIONED
 
 

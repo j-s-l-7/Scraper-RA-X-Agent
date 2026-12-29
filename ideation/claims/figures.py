@@ -41,7 +41,7 @@ _NOT = _rx(
     r"subsidiar\w+|joint venture|jv|standalone|basis points|bps|higher by|lower by|additional|incremental|cagr|cumulative|each|per|run[- ]?rate|exit(?:ing)?|earlier|previously|potential|peak|"
     r"steady state|capacity|at least one|spent|incurred|approved|capitali[sz]ed|out of|hospitals?|(?:food|\w+ing|\w+al|\w+ic|\w+ts|new|this|that|core) business|on the \w+ side)\b|n't\b|\$|\busd\b|dollar|\?"
 )
-_PART_FIRST = re.compile(r"^\W*(?:(?:And|So),?\s+)?(?:Starting (?:by|with|from)\b|Consolidated [A-Z]{2,}\b|(?:In|For|On|At) (?!FY|Q[1-4]|H[12]|EBITDA|INR|Rs|CY)(?:the )?[A-Z][A-Za-z]+(?: [A-Za-z]+)?,)")
+_PART_FIRST = re.compile(r"^\W*(?:(?:And|So),?\s+)?(?:[Ii]f\b|Starting (?:by|with|from)\b|Consolidated [A-Z]{2,}\b|(?:In|For|On|At) (?!FY|Q[1-4]|H[12]|EBITDA|INR|Rs|CY)(?:the )?[A-Z][A-Za-z]+(?: [A-Za-z]+)?,)")
 _REVISED = _rx(r"\b(?:revis\w+|retired|upgrad\w+|downgrad\w+|previous(?:ly)?|initial(?:ly)?|earlier|original(?:ly)?|bump\w*|instead of|incurred|spent)\b")
 _CLAUSE = re.compile(r"(?i);\s*|,?\s+(?:but|while|whereas|because|although|versus|vs\.?|compared (?:to|with)|as against)\s+|\.\s+|,\s+(?:and\s+)?(?:we|which|where|this|so)\s+")
 _STANDING = _rx(r"\b(?:maintain\w*|sustain\w*|guid\w+|band|target(?:ing|ed)?|should be|will be|achiev\w+|expect\w*|deliver)\b")
@@ -210,6 +210,8 @@ def _doubt(g: G.Guidance, o: G.Outcome, actuals: Any) -> str:
         base = G._sum(df, _year_before(ends), COLUMN.get(g.metric, "rev"))
         if base is None or base <= 0 or not 0.7 * base <= g.mid <= 2.5 * base:
             return UNSURE_SIZE
+        if g.metric == "revenue" and g.high is None and g.mid < base:
+            return UNSURE_SIZE  # "more than" a figure already passed last year is said of a part of the company
     if g.metric == "ebitda_margin":
         before = _figure(g, df, _year_before(ends))
         if before is None or abs(g.mid - before) > MARGIN_NEAR:
@@ -271,6 +273,8 @@ def _figure(g: G.Guidance, df: Any, ends: list[date]) -> float | None:
 
 def _judge(g: G.Guidance, actual: float) -> str:
     """As ``guidance.judge``; a tax rate or bad loans under the figure named is no miss."""
+    if g.metric == "tax_rate" and g.high is None:  # "25% plus": more was said to be likely
+        return G.MET
     if g.metric in (*_LOWER, "tax_rate"):
         top = g.high if g.high is not None else g.low
         return G.MET if actual <= top + (1.0 if g.metric == "tax_rate" else 0.1) else G.MISSED

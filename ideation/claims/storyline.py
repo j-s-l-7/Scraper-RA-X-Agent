@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from statistics import median
 from typing import Any
 
 from ideation.claims.promises import _GENERIC, _NOT_NAMES
@@ -12,11 +13,13 @@ from ideation.claims.promises import _GENERIC, _NOT_NAMES
 RECENT, MIN_EARLIER = 4, 4
 ENOUGH = 60
 """Management sentences a call must have to be compared."""
-STRESSED, GONE = 2.0, 0.3
-"""Sentences per 100. A topic was stressed at or above the first and has gone quiet below the second."""
+STRESSED, GONE = 1.0, 0.2
+"""Sentences per 100. A topic was stressed when the middle one of the earlier calls gave it the first; it has gone when
+the last four average under the second as a share of that, and none reaches half of it."""
 NAMED, OFTEN = 3, 3
 """A subject counts for a call when at least NAMED sentences name it, and was a theme when OFTEN earlier calls did."""
 _PERSON = re.compile(r"\b(?:Mr|Ms|Mrs|Dr|Shri|Smt)\.?\s+((?:[A-Z][\w.]*\s*){1,4})")
+_NO_SUBJECT = frozenset("y-o-y q-o-q yoy qoq mnc mncs gen msp binr sir madam".split())  # noqa: SIM905
 _NAME = re.compile(r"(?<![.!?]\s)(?<!^)\b[A-Z][A-Za-z0-9&]*(?:-[A-Za-z0-9]+)*(?:\s+[A-Z][A-Za-z0-9&]*(?:-[A-Za-z0-9]+)*){0,2}\b")
 
 
@@ -30,7 +33,7 @@ def subjects(sents: list[Any], common: frozenset[str], speakers: set[str]) -> di
         found = set()
         for m in _NAME.finditer(s.text):
             words = [w for w in m.group(0).split() if len(w) > 2 and w.lower() not in common and w.lower() not in people
-                     and w.lower() not in _GENERIC and w.lower() not in _NOT_NAMES and not re.match(r"(?i)(?:fy|q[1-4]|h[12]|inr|rs)\d*", w)]  # fmt: skip
+                     and w.lower() not in _GENERIC and w.lower() not in _NO_SUBJECT and w.lower() not in _NOT_NAMES and not re.match(r"(?i)(?:fy|q[1-4]|h[12]|inr|rs)\d*", w)]  # fmt: skip
             if words:
                 found.add(" ".join(words))
         n.update(found)
@@ -45,9 +48,9 @@ def dropped_topics(calls: list[dict[str, Any]]) -> list[str]:
         return []
     out = []
     for topic in recent[0]["rates"]:
-        old = [c["rates"].get(topic, 0.0) for c in earlier]
+        usual = median(c["rates"].get(topic, 0.0) for c in earlier)
         new = [c["rates"].get(topic, 0.0) for c in recent]
-        if sum(v >= STRESSED for v in old) * 2 >= len(old) and sum(new) / len(new) < GONE:
+        if topic != "products" and usual >= STRESSED and sum(new) / len(new) < GONE * usual and max(new) < usual / 2:
             out.append(topic)
     return out
 

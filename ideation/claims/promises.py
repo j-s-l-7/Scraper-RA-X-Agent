@@ -18,7 +18,9 @@ from datetime import date
 from ideation.claims import when as W
 from ideation.claims.pages import flat
 
-COMMISSION, COMPLETE, LAUNCH, DEAL, DEBT, ORDER = "commissioning", "completion", "launch", "corporate action", "debt", "order"
+COMMISSION, COMPLETE, DEBT = "commissioning", "completion", "debt"
+"""The kinds of promise that are read. Product launches and corporate actions were tried and left out: 11 of 15 launches
+were right on companies the rules had not seen, and there were too few corporate actions to tell."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,17 +85,13 @@ _ACTS: dict[str, str] = {
     COMMISSION: r"(?:(?-i:commission(?:ed|ing))|(?-i:Commissioning)|(?<=\bto )(?-i:commission)(?= )|(?<=\bwill )(?-i:commission)(?= )|(?<=\bshould )(?-i:commission)(?= )|(?:start|commenc|begin|beginn)(?:e|ed|ing)?\s+(?:its\s+|the\s+|our\s+|full\s+|full-scale\s+)?(?:commercial\s+)?(?:production|operations?|manufacturing)|"
                 r"(?:be(?:come)?|go|come|going|coming)\s+(?:fully\s+)?(?:operational|live|on[- ]?stream|functional)|operationali[sz](?:e|ed|ing)|(?:commencement|start) of (?:commercial )?(?:production|operations))",
     COMPLETE: r"(?:complet(?:e|ed|ing|ion))",
-    LAUNCH: r"(?:launch(?:ed|ing)?|roll(?:ed|ing)?[- ]out)",
 }  # fmt: skip
 _DEAL = r"(?:demerger|de-merger|merger|amalgamation|listing|ipo|qip|rights issue|preferential issue|acquisition|divestment|stake sale|slump sale|scheme of arrangement)"
-_CLOSE = r"(?:complet(?:e|ed|ing|ion)|conclud(?:e|ed|ing)|conclusion|clos(?:e|ed|ing|ure)|consummat(?:e|ed|ing|ion)|(?:become |be )?effective|(?:get |be )?listed)"
 _GAP = r"(?:(?!\b(?:once|after|when|if|until|unless|which was|who|because|already|has been|have been|was|were|we have)\b)[^;:?]){0,90}?"
 FORWARD = {
     **{k: _rx(rf"\b(?P<fut>{_FUT})\b{_GAP}\b(?P<act>{a})\b|\b(?P<act2>{a})\b(?:(?!\b(?:once|after|when|if|until)\b)[^;:?,]){{0,60}}?\b(?:is|are|will|should|remains?)\s+(?:be\s+|also\s+|now\s+)?(?P<fut2>expected|planned|scheduled|targeted|slated|likely|on (?:track|schedule)|happen|take place|start|begin|be)\b") for k, a in _ACTS.items()},
-    DEAL: _rx(rf"\b(?P<fut>{_FUT})\b{_GAP}\b(?P<act>{_CLOSE})\b|\b(?P<act2>{_CLOSE})\b[^;:?,]{{0,60}}?\b(?:is|are|will)\s+(?P<fut2>expected|scheduled|likely|be|happen)\b"),
     DEBT: _rx(rf"\b(?P<fut>{_FUT}|become|becoming)\b(?:(?!\b(?:keep|remain|continue|stay|maintain|once|after|when|if|until|already)\w*\b)[^;:?]){{0,60}}?\b(?P<act>debt[- ]free|zero[- ](?:net[- ])?debt|net[- ]debt[- ](?:zero|free)|net cash (?:positive|company))\b(?P<act2>)(?P<fut2>)"),
 }  # fmt: skip
-_DEAL_RX = _rx(rf"\b{_DEAL}\b")
 _ASSET_RX = _rx(rf"\b{_ASSET}\b")
 
 # ── what disqualifies a promise ──────────────────────────────────────────────────────────────────────────────
@@ -107,8 +105,7 @@ _OTHERS = _rx(
 )
 _TRIAL = _rx(r"\b(?:trials?|pilot|mechanical(?:ly)?|ramp(?:ed|ing)?[- ]?up|stabili[sz]\w+|clinical|stud(?:y|ies)|audit|validation|qualification|testing|commissioning activit\w+|quarter[- ]on[- ]quarter)\b")
 _AFTER = _rx(r"\b(?:once|after|when|until|till|since|post|following|as soon as|before|nearing)\b[^,;]{0,60}$|\bwith (?:the )?$|\b(?:years?|months?|quarters?) of $")
-_THEIR_LAUNCH = re.compile(r"\b[A-Z][A-Za-z]+(?:\s+[A-Z][A-Za-z]+)*\s+(?:also\s+)?$")
-"""A name as the subject of "will launch": a customer's or partner's product."""
+_CONDITION = _rx(r"^\W*(?:(?:so|and|but),?\s+)?(?:if|unless|assuming|provided|subject to|depending)\b")
 _COUNTED = _rx(r"\b\d+[\w\s,-]{0,40}?\b(?:stores|branches|outlets|restaurants|cent(?:er|re)s|showrooms|products|launches|sites|cities|towns)\b")
 """So many outlets or products: "launched" would not say how many of them."""
 _SAID_BY = _rx(r"\?\s*$|\b(?:asked me|interview|news|demand (?:is|will|to)|ambassador)\b|\byou (?:said|mentioned|have said|had said|guided|indicated|told)\b")
@@ -127,7 +124,7 @@ _ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "one"
           "first": "1", "second": "2", "third": "3", "fourth": "4", "1st": "1", "2nd": "2", "3rd": "3", "4th": "4"}  # fmt: skip
 _WORD = re.compile(r"[A-Za-z][A-Za-z0-9'&]*(?:-[A-Za-z0-9]+)*")
 _NOT_NAMES = frozenset(
-    "q1 q2 q3 q4 h1 h2 fy cy inr rs usd eur cr crore crores january february march april may june july august september october november december jan feb mar apr jun jul aug sep "
+    "additionally furthermore moreover similarly meanwhile further currently overall importantly q1 q2 q3 q4 h1 h2 fy cy inr rs usd eur cr crore crores january february march april may june july august september october november december jan feb mar apr jun jul aug sep "
     "sept oct nov dec ebitda ebit pat pbt capex opex roce roe india indian company limited ltd group i we the a our and so but sir madam mr ms md ceo cfo coo mw gw mt mtpa ktpa tpa tpd mva kv km "
     "kms mmscmd mmtpa klpd ev api apis lng cng png r&d it ai cod ppa ppas epc ipo qip nclt sebi rbi bse nse esg ok yes no phase unit line train stage plant kiln package block tower tranche "
     "wto b2b b2c oem oems gst gdp yoy qoq usa us uk eu europe asia middle east africa north south west central".split()
@@ -217,8 +214,6 @@ def clause(s: str, at: int, to: int) -> tuple[int, int]:
 def _topic(s: str, topic: str) -> str | None:
     if topic == COMPLETE and not _ASSET_RX.search(s):
         return None
-    if topic == DEAL and not _DEAL_RX.search(s):
-        return None
     return topic
 
 
@@ -291,9 +286,7 @@ def _promise(s: str, sent, topic: str, m: re.Match[str], said: date, common: fro
         return None
     a, b = _whole_clause(s, m)
     part = s[a:b]
-    if _HEDGE.search(part.replace("May ", "")) or _OTHERS.search(s[a : m.end()]) or _TRIAL.search(s) or _AFTER.search(s[a : _act(m)[0]]) or _SAID_BY.search(s) or _COUNTED.search(part):
-        return None
-    if topic == LAUNCH and _THEIR_LAUNCH.search(s[a : m.start()]) and m.group("act") and not re.search(r"(?i)\b(?:we|our|us)\b", s[a : m.end()]):
+    if _CONDITION.search(s) or _HEDGE.search(part.replace("May ", "")) or _OTHERS.search(s[a : m.end()]) or _TRIAL.search(s) or _AFTER.search(s[a : _act(m)[0]]) or _SAID_BY.search(s) or _COUNTED.search(part):
         return None
     dates = [w for w in W.find(s, said) if a <= w.start < b]
     due = _due(dates, m)
@@ -315,8 +308,6 @@ _ADV = r"(?:(?:now|also|already|successfully|recently|just|since|fully|finally|g
 _DID = {
     COMMISSION: r"commissioned|completed\s+(?:[\w-]+\s+){0,5}?commissioning|(?:started|commenced|begun|began)\s+(?:its\s+|the\s+|our\s+|full\s+|full-scale\s+)?(?:commercial\s+)?(?:production|operations?|manufacturing|supplies)|operationali[sz]ed|gone live|went live|come on[- ]?stream|came on[- ]?stream|inaugurated",
     COMPLETE: r"completed?",
-    LAUNCH: r"launched|rolled out",
-    DEAL: r"completed|concluded|closed|consummated|become effective|became effective|listed",
     DEBT: r"(?:become|became|turned|achieved|are|is|remain)\s+(?:a\s+|now\s+)?(?:net\s+)?(?:long[- ]term\s+)?(?:debt[- ]free|zero[- ]debt|net cash)",
 }  # fmt: skip
 DONE = {
@@ -336,7 +327,7 @@ _LATE = _rx(
     r"\b(?:delay(?:ed|s)?|postponed|pushed (?:out|back|to|by)|deferred|slipp(?:ed|age)|behind schedule|spill(?:ed|ing|s)?[- ]?over|spilled|taking (?:\w+ )?longer|taken (?:\w+ )?longer|rescheduled|(?:revised|new) (?:timeline|date|completion|schedule))\b"
 )
 _NOT_LATE = _rx(r"\b(?:no|not|without|avoid|any|if|despite|never|minimi[sz]e|should|might|may|could|would|monsoon|customers?|clients?|payments?|receivables?|orders?|dispatch\w*|tariff)\b|n't\b|\?")
-_MILESTONE = _rx(rf"\b(?:{_ACTS[COMMISSION]}|{_ACTS[COMPLETE]}|{_ACTS[LAUNCH]}|{_ASSET}|{_DEAL})\b")
+_MILESTONE = _rx(rf"\b(?:{_ACTS[COMMISSION]}|{_ACTS[COMPLETE]}|launch(?:ed|ing)?|{_ASSET}|{_DEAL})\b")
 
 
 def read_events(sents: list, said: date, common: frozenset[str] | None = None) -> list[Event]:
@@ -524,7 +515,7 @@ def same_thing(a: Thing, b: Thing, rarity: Rarity, both: bool = False) -> bool:
     return len(nouns) >= 2 and any(rarity.share(w) <= RARE for w in nouns)
 
 
-_PROVES = {COMMISSION: (COMMISSION,), COMPLETE: (COMPLETE, COMMISSION), LAUNCH: (LAUNCH,), DEAL: (DEAL,), DEBT: (DEBT,)}
+_PROVES = {COMMISSION: (COMMISSION,), COMPLETE: (COMPLETE, COMMISSION), DEBT: (DEBT,)}
 
 
 def _same_debt(a: Thing, b: Thing) -> bool:
@@ -550,23 +541,20 @@ def _reports(p: Promise, e: Event, rarity: Rarity) -> bool:
 
 
 _HEADLINE = _rx(
-    r"\b(?:(?P<c>commissioning|commissions|commissioned|(?:commencement|start) of (?:\w+ ){0,2}(?:production|operations?)|(?:commences|commenced|starts|started) (?:\w+ ){0,2}(?:production|operations?)|inaugurat\w+)|"
-    r"(?P<l>launch of|launches|launched)|(?P<d>completion of (?:\w+ ){0,3}(?:acquisition|merger|demerger|divestment|amalgamation)|completes (?:\w+ ){0,3}(?:acquisition|merger|demerger)))\b"
+    r"\b(?:commissioning|commissions|commissioned|(?:commencement|start) of (?:\w+ ){0,2}(?:production|operations?)|(?:commences|commenced|starts|started) (?:\w+ ){0,2}(?:production|operations?)|inaugurat\w+)\b"
 )
 _NOT_NEWS = _rx(r"\b(?:propos\w+|expected|will|to be|delay\w*|update|shut ?down|cessation|clarification|newspaper|trial|postpone\w*|partial\w*|agreement|approv\w+|to commence|to commission|to launch|qip|issue|offer|bidding)\b")
 
 
 def headline(title: str, day: date) -> Event | None:
-    """An exchange announcement whose headline says that something started, was launched or was closed."""
+    """An exchange announcement whose headline says that something started."""
     title = re.sub(r"(?i)^\s*(?:announcement|compliances?|disclosure)\s+under\s+reg[^-]*-\s*", "", flat(title))
-    m = _HEADLINE.search(title)
-    if m is None or _NOT_NEWS.search(title):
+    if not _HEADLINE.search(title) or _NOT_NEWS.search(title):
         return None
     words = tuple(dict.fromkeys(x for w in _WORD.findall(title) for x in (_stem(w), *(_stem(p) for p in w.split("-"))) if len(x) > 2 and x not in _GENERIC and x not in _NOT_NAMES))
     if not words:
         return None
-    topic = COMMISSION if m.group("c") else LAUNCH if m.group("l") else DEAL
-    return Event(topic, "done", title, 0, "", Thing((), tuple(_amount(x) for x in _AMOUNT.finditer(title)), words, thing_of(title, frozenset()).parts))
+    return Event(COMMISSION, "done", title, 0, "", Thing((), tuple(_amount(x) for x in _AMOUNT.finditer(title)), words, thing_of(title, frozenset()).parts))
 
 
 def follow(sources: Iterable[Source], as_of: date) -> list[Trail]:
@@ -606,7 +594,19 @@ def follow(sources: Iterable[Source], as_of: date) -> list[Trail]:
                     t.status, t.proof = (LATE if late else DELIVERED if dated else UNTIMED), (src, e)
     for t in trails:
         _settle(t, sources, rarity, as_of)
-    return trails
+    return _once(trails)
+
+
+def _once(trails: list[Trail]) -> list[Trail]:
+    """Two wordings of one promise, given away by one sentence settling both, count once."""
+    seen: set[tuple] = set()
+    out = []
+    for t in trails:
+        key = (t.promise.topic, t.promise.last, t.proof[0].said, t.proof[1].text) if t.proof else None
+        if key is None or key not in seen:
+            out.append(t)
+        seen.add(key)
+    return out
 
 
 def _settle(t: Trail, sources: list[Source], rarity: Rarity, as_of: date) -> None:

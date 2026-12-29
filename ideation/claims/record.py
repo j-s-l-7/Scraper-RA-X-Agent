@@ -21,7 +21,7 @@ from ideation.claims import topics as T
 from ideation.claims.pages import Pages, body_lines, flat, sentences
 from ideation.claims.speakers import split_turns
 
-VERSION = "record-8"
+VERSION = "record-12"
 """Bump when a rule in promises.py, figures.py, when.py or storyline.py changes: it is part of the cache key."""
 CALLS, DECKS = 12, 12
 MONTHS = 40
@@ -173,11 +173,14 @@ def _due(g: G.Guidance) -> date:
 
 
 def items(figs: list[Figure], trails: list[P.Trail]) -> list[Item]:
-    out = [
-        Item("figures", _RESULT[f.outcome.outcome], _due(f.first))
-        for f in figs
-        if f.outcome and f.outcome.outcome in _RESULT and f.first.metric not in _UNSCORED
-    ]
+    """What is counted. An amount and its growth rate for one period are one promise; the one said first counts."""
+    seen: set[tuple[str, str]] = set()
+    out = []
+    for f in sorted(figs, key=lambda f: f.said):
+        key = (f.first.metric.removesuffix("_growth"), f.first.period)
+        if f.outcome and f.outcome.outcome in _RESULT and f.first.metric not in _UNSCORED and key not in seen:
+            seen.add(key)
+            out.append(Item("figures", _RESULT[f.outcome.outcome], _due(f.first)))
     return out + [Item(t.promise.topic, _RESULT[t.status], t.promise.last) for t in trails if t.status in _RESULT]
 
 

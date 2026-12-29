@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import sys
 import time
+from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -178,6 +179,36 @@ def annual_cmd(
         {c: "{:.1%}" for c in ("doc_ok", "mda_ok", "aud_ok", "filed", "agm", "qual", "eom", "gc")},
     )
     console.print(f"output: {stats['out_path']}{' (not written: --limit)' if limit else ''}; {elapsed:.1f} s")
+
+
+@app.command("promises")
+def promises_cmd(
+    symbols: Annotated[list[str] | None, typer.Argument(help="NSE symbols; default: the largest companies.")] = None,
+    limit: Annotated[int, typer.Option(help="How many of the largest companies when no symbol is given.")] = 40,
+    workers: Annotated[int, typer.Option(help="Worker processes.")] = 2,
+) -> None:
+    """Read calls, presentations and reports into the cache used by a company's filings section. No language model."""
+    from ideation.agents import base as B
+    from ideation.claims.backfill import backfill
+
+    settings = get_settings()
+    t0 = time.perf_counter()
+    base = B.load(settings)
+    table = base.table
+    chosen = (
+        table[table["symbol"].isin([s.upper() for s in symbols])]
+        if symbols
+        else table.sort_values("mcap", ascending=False).head(limit)
+    )
+    reader = LakeReader.from_settings(settings, LakeMode.LIVE)
+    with reader.snapshot() as s:
+        docs = s.copy_pandas(Q.AGENT_DOCUMENTS, {"ids": [int(i) for i in chosen.index]})
+    done = backfill(
+        docs, chosen, settings.documents_root, settings.data_dir / "agents", date.today(), workers,
+        lambda r: console.print(f"  {table.at[r[0], 'symbol']}: {r[2] or f'{r[1]:.1f} s'}"),
+    )  # fmt: skip
+    failed = sum(bool(r[2]) for r in done)
+    console.print(f"companies {len(done)}, failed {failed}; {time.perf_counter() - t0:.1f} s")
 
 
 from ideation.features.text_cli import register as _register_pt2  # noqa: E402

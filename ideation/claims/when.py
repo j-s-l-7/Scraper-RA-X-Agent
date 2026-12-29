@@ -93,6 +93,9 @@ def _part(m: re.Match[str], now: date) -> tuple[date, date] | None:
     if m.group("cy"):
         y = _yy(m.group("cy"))
         return date(y, size * (n - 1) + 1, 1), month_end(y, size * n)
+    if m.group("rel") and "calendar" in m.group("rel").lower():
+        y = now.year + _rel_shift(m.group("rel"))
+        return date(y, size * (n - 1) + 1, 1), month_end(y, size * n)
     if m.group("fy"):
         fy = _yy(m.group("fy"))
     else:

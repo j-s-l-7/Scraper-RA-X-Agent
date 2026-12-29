@@ -339,10 +339,10 @@ def _changes(s: Section, calls: list, current: list[G.Guidance], features: Any) 
     status = "unknown" if not steps else "bad" if min(steps) <= -C.TONE_STEP else "good" if min(steps) >= C.TONE_STEP else "neutral"  # fmt: skip
     s.check("tone_worse", "Tone against the previous call", status)
     if moved.appeared:
-        s.add("topics_new", "Topics that appeared since the previous call", ", ".join(moved.appeared), "text", doc.doc_date)  # fmt: skip
+        s.add("topics_new", "Topics that appeared since the previous call", ", ".join(moved.appeared).replace("_", " "), "text", doc.doc_date)  # fmt: skip
         s.say("Management now talks about {filings.topics_new}, which the previous call did not.")
     if moved.disappeared:
-        s.add("topics_dropped", "Topics that dropped out since the previous call", ", ".join(moved.disappeared), "text", doc.doc_date)  # fmt: skip
+        s.add("topics_dropped", "Topics that dropped out since the previous call", ", ".join(moved.disappeared).replace("_", " "), "text", doc.doc_date)  # fmt: skip
         s.say("The latest call no longer discusses {filings.topics_dropped}.")
     s.add("guidance_raised", "Guidance figures raised since the previous call", len(moved.raised), "n", doc.doc_date)
     s.add("guidance_lowered", "Guidance figures cut since the previous call", len(moved.cut), "n", doc.doc_date)

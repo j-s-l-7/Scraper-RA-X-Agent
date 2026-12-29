@@ -107,6 +107,20 @@ def test_a_hole_keeps_the_whole_move_on_the_next_day() -> None:
     assert np.isnan(got[0, 0]) and got[1, 0] == pytest.approx(0.21)
 
 
+def test_a_hole_inside_a_history_is_not_counted_twice() -> None:
+    levels = np.array([100.0, 100.0, np.nan, np.nan, 121.0])
+    own = E.daily_returns(levels[:, None])[:, 0]
+    got = E.fill(own, levels, np.full(4, 0.03))
+    assert got[1:3].tolist() == pytest.approx([0.03, 0.03])
+    assert np.prod(1 + got) == pytest.approx(1.21)
+
+
+def test_days_before_listing_are_not_netted_off() -> None:
+    levels = np.array([np.nan, np.nan, 100.0, 110.0])
+    got = E.fill(E.daily_returns(levels[:, None])[:, 0], levels, np.full(3, 0.03))
+    assert got.tolist() == pytest.approx([0.03, 0.03, 0.10])
+
+
 def test_short_history_is_flagged_and_lowers_no_figure_to_zero() -> None:
     base = make_base(noise(3), ["a", "a", "b"])
     base.prices.tr[: N - 190, 0] = np.nan  # 189 returns of its own

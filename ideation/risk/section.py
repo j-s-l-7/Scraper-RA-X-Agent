@@ -80,8 +80,6 @@ BENCH_NAME = "Nifty 500 price index"
 PRICES = "NSE daily prices"
 INDEX = "Nifty 500 price index (^CRSLDX)"
 
-PROFILE_KEYS = ("cap", "target_names", "names_range")
-
 
 def limits(cfg: dict[str, Any], name: str | None = None) -> dict[str, Any]:
     """The ``profile`` argument of :func:`risk_section`: the profile plus the limits kept elsewhere in the yaml."""
@@ -135,7 +133,7 @@ class _Report:
         return fraction * self.book.capital
 
 
-def _concentration(r: _Report, prof: dict) -> None:
+def _concentration(r: _Report) -> None:
     w, inv = r.w, r.invested
     r.add("capital", "Capital", float(r.book.capital), "inr0", "stored book")
     r.add("names", "Names held", len(w), "n", "stored book")
@@ -149,9 +147,15 @@ def _concentration(r: _Report, prof: dict) -> None:
     r.add("largest_weight", "Largest position", float(w.iloc[0]) * 100, "%", "stored book")
     r.add("top5_weight", "Five largest positions", float(w.iloc[:5].sum()) * 100, "%", "stored book")
     r.add("herfindahl", "Herfindahl of invested money", hhi, "ratio3", "stored book")
-    r.add("eff_names", "Effective number of names", alloc.effective_n(w.to_numpy()), "ratio")
+    r.add("eff_names", "Effective number of names", alloc.effective_n(w.to_numpy()), "ratio", "stored book")
     r.add("top_group", "Largest industry group", str(by_group.index[0]), "text", "company classification")
-    r.add("top_group_weight", "Weight of the largest industry group", float(by_group.iloc[0]) * 100, "%")
+    r.add(
+        "top_group_weight",
+        "Weight of the largest industry group",
+        float(by_group.iloc[0]) * 100,
+        "%",
+        "company classification",
+    )
     sizes = E.size_bucket(r.base.table["mcap"]).reindex(w.index).fillna("Market value unknown")
     by_size = w.groupby(sizes).sum()
     order = [n for n, _ in E.SIZE_BUCKETS] + ["Market value unknown"]
@@ -161,6 +165,7 @@ def _concentration(r: _Report, prof: dict) -> None:
         [("By market value", ""), ("Weight", "%"), ("Names", "n")],
         [[n, by_size[n] * 100, int((sizes == n).sum())] for n in order if n in by_size.index],
         "no size limit is set in the profile",
+        "company market values",
     )
 
 
@@ -169,7 +174,7 @@ def _risk_numbers(r: _Report, rets: E.Returns, bench: pd.Series, prof: dict) -> 
     w = r.w
     moves = pd.Series(E.book_moves(rets.filled, w), rets.dates).iloc[-E.LOOKBACK :]
     year = moves.iloc[-E.YEAR :]
-    book_r, index_r = E.index_returns(year, bench)
+    book_r, index_r = E.index_returns(moves.iloc[-E.YEAR - 1 :], bench)
     beta = E.beta_of(book_r, index_r)
     ok = index_r.notna()
     r.add("benchmark", "Benchmark", BENCH_NAME, "text", INDEX)
@@ -181,9 +186,9 @@ def _risk_numbers(r: _Report, rets: E.Returns, bench: pd.Series, prof: dict) -> 
     r.add("vol_1y", "Volatility of today's weights, last year", float(year.std() * np.sqrt(E.YEAR) * 100), "%")
 
     own_beta = pd.Series(
-        {c: E.beta_of(*E.index_returns(rets.own[c].dropna().iloc[-E.YEAR :], bench)) for c in w.index}, dtype=float
+        {c: E.beta_of(*E.index_returns(rets.own[c].dropna().iloc[-E.YEAR - 1 :], bench)) for c in w.index}, dtype=float
     )
-    stand_in = pd.Series({c: E.beta_of(*E.index_returns(rets.filled[c].iloc[-E.YEAR :], bench)) for c in w.index})
+    stand_in = pd.Series({c: E.beta_of(*E.index_returns(rets.filled[c].iloc[-E.YEAR - 1 :], bench)) for c in w.index})
     vol = r.info["vol_1y"].astype(float) / 100
     vol = vol.fillna(float(r.base.table["vol_1y"].median()) / 100)
     got = E.covariance(
@@ -201,7 +206,7 @@ def _risk_numbers(r: _Report, rets: E.Returns, bench: pd.Series, prof: dict) -> 
         x = w.to_numpy()
         r.add(
             "vol",
-            "Volatility, yearly, shrunk covariance (shrinking plays down co-movement)",
+            "Volatility, yearly, shrunk covariance over the days all holdings share",
             float(np.sqrt(x @ cov.to_numpy() @ x) * 100),
             "%",
         )
@@ -211,7 +216,7 @@ def _risk_numbers(r: _Report, rets: E.Returns, bench: pd.Series, prof: dict) -> 
     return {"moves": moves, "beta": beta, "name_beta": own_beta.fillna(stand_in), "shares": shares}
 
 
-def _filled(r: _Report, rets: E.Returns) -> pd.Series:
+def _filled(r: _Report, rets: E.Returns) -> None:
     """Share of each name's three-year loss history that is a stand-in (0 to 1)."""
     share = rets.own.iloc[-E.LOOKBACK :].isna().mean()
     total = float((share * r.w).sum() / r.invested)
@@ -223,8 +228,8 @@ def _filled(r: _Report, rets: E.Returns) -> pd.Series:
         "Short price histories",
         [("Name", ""), ("Days filled", "%"), ("Weight", "%")],
         [[r.symbol[c], v * 100, r.w[c] * 100] for c, v in short.sort_values(ascending=False).items()],
-        "missing days take the industry group's median return, which is calmer than a single share, so "
-        "volatility and loss figures are probably too low for these names",
+        "missing days take the industry group's median return, which is calmer than a single share, so the loss, "
+        "drawdown and stress figures are probably too low for these names",
     )
     odd = rets.own.iloc[-E.LOOKBACK :]
     r.table(
@@ -234,7 +239,6 @@ def _filled(r: _Report, rets: E.Returns) -> pd.Series:
         [[r.symbol[c], d.date(), x * 100] for c in odd.columns for d, x in odd[c][odd[c].abs() > SUSPECT_MOVE].items()],
         "one-day moves this large are often a corporate action the price series did not adjust for",
     )
-    return share
 
 
 def _losses(r: _Report, rets: E.Returns, moves: pd.Series) -> None:
@@ -261,7 +265,9 @@ def _losses(r: _Report, rets: E.Returns, moves: pd.Series) -> None:
                     x["es"] * 100,
                     r.rupees(x["es"]),
                     x["normal_var"] * 100,
+                    r.rupees(x["normal_var"]),
                     x["normal_es"] * 100,
+                    r.rupees(x["normal_es"]),
                 ]
             )
     r.table(
@@ -275,11 +281,14 @@ def _losses(r: _Report, rets: E.Returns, moves: pd.Series) -> None:
             ("Expected shortfall", "%"),
             ("In rupees", "inr0"),
             ("Normal value at risk", "%"),
+            ("In rupees", "inr0"),
             ("Normal shortfall", "%"),
+            ("In rupees", "inr0"),
         ],
         rows,
         f"today's positions applied to {len(moves)} past days; the ten-day figures use overlapping windows, so "
-        "they rest on far fewer independent periods; the normal columns use the same series with mean zero",
+        "they rest on far fewer independent periods; the normal columns take the mean as zero and the daily spread of "
+        "the same days, times the square root of ten for ten days",
     )
 
 
@@ -425,6 +434,7 @@ def _shocks(r: _Report, beta: float) -> None:
         [("Scenario", ""), ("Loss", "%"), ("In rupees", "inr0")],
         rows,
         "the combined case simply adds the three, so the largest name and group are counted twice over",
+        "stored weights and beta to the Nifty 500 price index",
     )
 
 
@@ -500,11 +510,11 @@ def _correlation(r: _Report, rets: E.Returns) -> None:
 
 
 TILT_WORDS = {
-    "value": ("Value (earnings yield)", "cheap", "expensive"),
-    "quality": ("Quality (return on equity)", "high return on equity", "low return on equity"),
+    "value": ("Value (earnings yield)", "cheaper than most listed companies", "dearer than most listed companies"),
+    "quality": ("Quality (return on equity)", "higher return on equity than most", "lower return on equity than most"),
     "momentum": ("Momentum (twelve-month return)", "recent winners", "recent losers"),
-    "size": ("Size (market value)", "large companies", "small companies"),
-    "volatility": ("Volatility (one year)", "volatile shares", "calm shares"),
+    "size": ("Size (market value)", "larger than most listed companies", "smaller than most listed companies"),
+    "volatility": ("Volatility (one year)", "more volatile than most listed shares", "calmer than most listed shares"),
 }
 
 
@@ -530,6 +540,7 @@ def _tilts(r: _Report) -> None:
         f"weighted average percentile, 50 is neutral; a tilt is more than {TILT_POINTS:.0f} points from it. Ranked "
         "among all listed companies, most of them very small and volatile, so a book can read as large or calm "
         "and still hold much of its money in small companies",
+        "company statements and NSE daily prices",
     )
 
 
@@ -612,7 +623,11 @@ def _limits(r: _Report, prof: dict, costs: dict, beta: float) -> None:
         missing("liquidity", "liquidity cap", "not in the profile")
     if "names_range" in prof:
         lo, hi = prof["names_range"]
-        row("Number of names", f"{lo} to {hi}", str(len(w)), lo <= len(w) <= hi)
+        allowed = f"{lo} to {hi}"
+        most = alloc.cardinality(r.book.capital, hi, cm.min_ticket(costs))
+        if most < lo:
+            allowed += f" (this capital can hold at most {most})"
+        row("Number of names", allowed, str(len(w)), lo <= len(w) <= hi)
     if "beta_band" in prof and np.isfinite(beta):
         band = float(prof["beta_band"])
         row("Beta to the index", f"{1 - band:.2f} to {1 + band:.2f}", f"{beta:.2f}", abs(beta - 1) <= band)
@@ -669,9 +684,19 @@ def _holdings(r: _Report, shares: pd.Series, beta: pd.Series, days: pd.Series) -
             ("Volatility", "%"),
             ("Beta", "ratio"),
             ("Days to sell", "text"),
+            (f"At {CAPITAL_MULTIPLES[-1]} times the capital", "text"),
         ],
         [
-            [r.symbol[c], r.group[c], x * 100, shares[c] * 100, vol[c], beta[c], _days_text(float(days[c]))]
+            [
+                r.symbol[c],
+                r.group[c],
+                x * 100,
+                shares[c] * 100,
+                vol[c],
+                beta[c],
+                _days_text(float(days[c])),
+                _days_text(float(days[c]) * CAPITAL_MULTIPLES[-1]),
+            ]
             for c, x in r.w.items()
         ],
     )
@@ -784,7 +809,10 @@ def _say(r: _Report) -> None:
     if s.get("breaches"):
         s.say("Outside the profile limits: {risk.breach_list}.")
     if s.get("short_names"):
-        s.say("Holdings with short or broken price histories: {risk.short_names}; their risk is probably understated.")
+        s.say(
+            "Holdings with short or broken price histories: {risk.short_names}; loss and drawdown figures are "
+            "probably understated."
+        )
 
 
 def _summary(r: _Report) -> None:
@@ -798,6 +826,7 @@ def _summary(r: _Report) -> None:
         rows,
         "cash is what the stored weights leave over, so it includes money spent on buy costs; the index is a "
         "price index while share returns include dividends",
+        "stored book, NSE daily prices, Nifty 500 price index and cost model",
     )
     r.s.tables.sort(key=lambda t: TABLE_ORDER.index(t.name))
 
@@ -809,7 +838,7 @@ def risk_section(
     r = _Report(book, base)
     bench = pd.Series(np.asarray(bench, dtype=float), index=pd.DatetimeIndex(pd.to_datetime(bench.index))).dropna()
     bench = bench[bench.index <= pd.Timestamp(base.as_of)].sort_index()
-    _concentration(r, profile)
+    _concentration(r)
     if not len(r.w):
         r.gap("market_risk", "Volatility, loss, stress, liquidity and tilt figures", "the book holds no shares")
         _summary(r)

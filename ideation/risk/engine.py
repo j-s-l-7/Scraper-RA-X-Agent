@@ -38,13 +38,28 @@ class Returns:
     own: pd.DataFrame
     """NaN on a day the name has no price."""
     filled: pd.DataFrame
-    """``own`` with the industry group's median return (the market's when the group has none) on the missing days."""
+    """``own`` with the industry group's median return (the market's when the group has none) on the missing days.
+    After a hole inside a history the first day back is net of the stand-ins, so the path ends on the real price."""
 
 
 def daily_returns(levels: np.ndarray) -> np.ndarray:
     """Return against the last price available, so the move across a hole is kept; NaN on the missing days."""
     p = pd.DataFrame(np.asarray(levels, dtype=np.float64))
     return (p / p.ffill().shift() - 1.0).to_numpy()[1:]
+
+
+def fill(own: np.ndarray, levels: np.ndarray, stand_in: np.ndarray) -> np.ndarray:
+    """``stand_in`` on the missing days without counting a hole twice. ``levels`` has one more row than the returns."""
+    out = np.where(np.isfinite(own), own, stand_in)
+    listed = np.maximum.accumulate(np.isfinite(levels))
+    used = 1.0  # what the stand-ins have already moved since the last real price
+    for t in range(len(out)):
+        if np.isfinite(own[t]):
+            out[t] = (1 + own[t]) / used - 1
+            used = 1.0
+        elif listed[t] and not np.isfinite(levels[t + 1]):
+            used *= 1 + stand_in[t]
+    return out
 
 
 def book_returns(base: Any, ids: list[int]) -> Returns:
@@ -67,7 +82,8 @@ def book_returns(base: Any, ids: list[int]) -> Returns:
                 medians[g] = np.where(np.isfinite(med), med, market)
             stand_in = medians[g]
         own[cid] = r
-        filled[cid] = np.where(np.isfinite(r), r, stand_in)
+        levels = base.prices.tr[:, col[cid]] if cid in col else np.full(len(dates) + 1, np.nan)
+        filled[cid] = fill(r, np.asarray(levels, dtype=np.float64), stand_in)
     return Returns(dates, pd.DataFrame(own, index=dates), pd.DataFrame(filled, index=dates))
 
 
@@ -132,11 +148,11 @@ def variance_shares(w: pd.Series, cov: pd.DataFrame) -> pd.Series:
     return pd.Series(part / part.sum(), index=cov.index)
 
 
-def drawdown(moves: pd.Series, start_level: float = 1.0) -> tuple[float, pd.Timestamp, pd.Timestamp]:
+def drawdown(moves: pd.Series) -> tuple[float, pd.Timestamp, pd.Timestamp]:
     """Worst peak-to-trough fall (a negative fraction) with its dates, for daily returns compounded from one.
 
     The starting level counts as a peak and is dated at the first day."""
-    level = np.concatenate([[start_level], start_level * np.cumprod(1 + moves.to_numpy())])
+    level = np.concatenate([[1.0], np.cumprod(1 + moves.to_numpy())])
     dates = moves.index[:1].append(moves.index)
     fall = level / np.maximum.accumulate(level) - 1
     i = int(np.argmin(fall))

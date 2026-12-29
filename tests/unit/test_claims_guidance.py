@@ -55,6 +55,11 @@ def test_next_year_is_ambiguous_on_a_fourth_quarter_call():
     assert G.read_sentence("We expect revenue growth of 18% this year.", date(2026, 5, 1)).period == "FY27"
 
 
+def test_a_revision_takes_the_new_figure():
+    g = G.read_sentence("We have raised our planned capex for FY27 from Rs. 125 crores to Rs. 250 crores.", JULY)
+    assert (g.low, g.high) == (250, 250)
+
+
 def test_operating_margin_is_not_taken_for_ebitda_margin():
     assert G.read_sentence("Our operating margin guidance for FY27 is 20% to 22%.", JULY).metric == "operating_margin"
 

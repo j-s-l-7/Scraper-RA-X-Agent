@@ -111,6 +111,8 @@ def _number(s: str) -> float:
 def _bounds(s: str, m: re.Match[str], lo: float | None, hi: float) -> tuple[float | None, float | None]:
     before = s[max(0, m.start() - 40) : m.start()]
     if lo is not None:
+        if re.search(r"(?i)\bfrom\s+$", before):
+            return hi, hi  # "raised from X to Y": the guidance is Y
         return (lo, hi) if lo <= hi else (None, None)
     groups = m.groupdict()
     if groups.get("plus") or groups.get("after") or _FLOOR.search(before):
@@ -221,7 +223,7 @@ _PAST = _rx(
 )
 _HEDGE = _rx(
     r"\b(?:not|no|never|cannot|if|unless|assuming|assume|may|might|could|would|hope|hopefully|difficult|challeng\w+|"
-    r"industry|market|sector|economy|gdp|peers?|competitors?|segment|vertical|division|subsidiar\w+|joint venture|"
+    r"industry|market|sector|economy|country|gdp|peers?|competitors?|segment|vertical|division|subsidiar\w+|joint venture|"
     r"business|portfolio|category|geograph\w+|domestic|export|international|overseas|india business|(?-i:US)\b|europe|standalone|"
     r"basis points|bps|higher by|lower by|additional|incremental|cagr|"
     r"quarter on quarter|sequential\w*|earlier|previously|used to|cumulative|each|per)\b|n't\b|\$|usd|dollar"
@@ -252,7 +254,7 @@ _PART = _rx(
 )
 # "revenue from <something>", "growth in <something>": anything but a period, a range or an amount names a part
 _OF_WHAT = _rx(
-    r"^(?:\s+(?!from\b|in\b|for\b)[a-z]+){0,2}?\s+(?:from|in|for)\s+(?!fy\b|'?\d|fiscal|financial|this|next|the (?:current|next|coming|full|"
+    r"^(?:\s+(?!from\b|in\b|for\b)[a-z]+){0,2}?\s+(?:from|in|for)\s+(?!fy|'?\d|fiscal|financial|this|next|the (?:current|next|coming|full|"
     r"range|financial|fiscal|year|medium)|that\s+\d|a range|range|inr|rs|₹|excess|medium|constant|around|about|between|terms)\w"
 )
 _WHOLE_REVENUE = _rx(
@@ -261,7 +263,9 @@ _WHOLE_REVENUE = _rx(
     r"|(?:target\w*|guid\w+|expect(?:ing)?)\s+(?:(?!crore|it\b|inr|rs)\w+\s+){0,3}?(?:revenues?|top[- ]?line|turnover)"
     r"|target\w*\s+[^.]{0,45}?\b(?:top[- ]?line|turnover)|as a whole)\b"
 )
-_ONE_PIECE = _rx(r"\b(?:units?|venture|capacit(?:y|ies)|pipeline|help\w*|contribut\w+|generate|gold loan)\b")
+_ONE_PIECE = _rx(
+    r"\b(?:add(?:s|ing)?|units?|venture|capacit(?:y|ies)|pipeline|help\w*|contribut\w+|generate|gold loan)\b"
+)
 _REMAINDER = _rx(r"\b(?:another|remaining|balance|yet to)\b")
 _PAY_DOWN = _rx(
     r"\b(?:reduc\w+|repay\w*|pa(?:y|id) (?:down|off)|bring(?:ing)? down)\b(?![^.]{0,40}?\b(?:to|at|below|under)\s+(?:about\s+|around\s+)?(?:inr|rs|₹|\d))"

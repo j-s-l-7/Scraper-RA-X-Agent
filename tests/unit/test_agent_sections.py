@@ -250,3 +250,9 @@ def test_evidence_uses_only_counted_dates() -> None:
     ic = '{"2019-06-28": 0.9, "2020-06-30": 0.02, "2021-06-30": 0.04}'
     e = evidence_of(pd.DataFrame([{"trial": "P1_COMP_EW", "ic": ic, "years": "[2020, 2021]", "lo": None, "hi": None}]))
     assert e["1Y"]["n"] == 2 and e["1Y"]["ic"] == pytest.approx(0.03)
+
+
+def test_a_missing_description_is_not_an_error() -> None:
+    from ideation.agents.trading import plain
+
+    assert plain("Makes pumps [1] and valves[2].") == "Makes pumps and valves." and plain(float("nan")) is None and plain(None) is None  # noqa: E501

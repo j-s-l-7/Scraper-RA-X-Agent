@@ -796,7 +796,7 @@ def quarter_metrics(q: pd.DataFrame, ids: pd.Index, lender: pd.Series, ym: int) 
 
     def at(k: int) -> pd.DataFrame:
         part = q[q.index.get_level_values("ym") == k].droplevel("ym")
-        return part.reindex(ids)
+        return part.reindex(ids).astype(dict.fromkeys(("rev", "ebitda", "np"), float))  # Decimals and None otherwise
 
     new, old = at(ym), at(ym - 12)
     out = pd.DataFrame(index=ids)

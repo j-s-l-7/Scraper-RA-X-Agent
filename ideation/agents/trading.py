@@ -24,6 +24,11 @@ def size_bucket(rank: int) -> str:
     return "large cap" if rank <= 100 else "mid cap" if rank <= 250 else "small cap" if rank <= 1000 else "micro cap"
 
 
+def plain(about: object) -> str | None:
+    """The company description without footnote marks; some companies have none."""
+    return re.sub(r"\s*\[\d+\]", "", about) or None if isinstance(about, str) else None
+
+
 def snapshot(c: Company) -> Section:
     s, r, a = Section("snap", "Snapshot"), c.row, c.ctx.as_of
     table = c.ctx.base.table
@@ -46,7 +51,7 @@ def snapshot(c: Company) -> Section:
     s.add("fy", "Last fiscal year", r["fy_end"], "date", None, PAGE)
     s.add("quarter", "Last reported quarter", r["q_end"], "date", None, PAGE)
     if len(prof):
-        s.add("about", "What it does", re.sub(r"\s*\[\d+\]", "", prof["about"].iloc[0] or "") or None, "text", None, PAGE)
+        s.add("about", "What it does", plain(prof["about"].iloc[0]), "text", None, PAGE)
     s.say("{snap.about}")
     s.say(
         "A {snap.size} in {snap.sub_industry}: market value {snap.mcap}, number {snap.rank} by size among "

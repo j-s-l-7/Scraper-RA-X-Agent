@@ -71,7 +71,7 @@ def test_numbers_equal_direct_sql(built, symbol: str) -> None:
     assert d.get("gr.rev_yoy") == pytest.approx(100 * (sales[0] / sales[4] - 1), abs=0.01)
     assert d.get("gr.rev_cagr5") == pytest.approx(100 * ((years[0] / years[5]) ** 0.2 - 1), abs=0.01)
     assert d.get("thesis.rev_bar") == pytest.approx(sales[3])
-    assert d.get("snap.close") == pytest.approx(px["c"].iloc[0])
+    assert d.get("snap.price") == pytest.approx(px["c"].iloc[0])
     assert d.get("liq.adv20") == pytest.approx(px["cr"].iloc[:20].mean(), rel=0.01)
     assert d.get("thesis.stop") == pytest.approx(0.75 * px["c"].iloc[0])
     assert d.get("val.pe_median") == pytest.approx(d.meta["pe_median"], rel=0.005)

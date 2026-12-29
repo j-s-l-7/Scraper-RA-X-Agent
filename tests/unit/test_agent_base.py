@@ -223,10 +223,12 @@ def test_metric_units_are_known() -> None:
 
 def test_compare_group_widens_and_standing_ranks_best_as_100() -> None:
     t = pd.DataFrame({"sub_industry": ["a"] * 3 + ["b"] * 9, "industry": ["x"] * 12, "industry_group": ["g"] * 12,
-                      "pe": np.arange(12.0) + 10, "roe": np.arange(12.0)})  # fmt: skip
+                      "pe": np.arange(12.0) + 10, "roe": np.arange(12.0), "mcap": 1000.0, "adv20": 5.0, "close": 50.0})  # fmt: skip
     assert U.compare_group(t, 0)[:2] == ("industry", "x")
     level, name, ids = U.compare_group(t, 5)
     assert (level, name, len(ids)) == ("sub_industry", "b", 9)
+    small = t.assign(mcap=[1000.0] * 5 + [100.0] * 7)
+    assert U.compare_group(small, 5)[2].tolist() == [0, 1, 2, 3, 4, 5], "tiny companies are not peers"
     everyone = t.index
     assert U.standing(t, 0, "pe", everyone)["rank"] == 100.0, "the cheapest is the best"
     assert U.standing(t, 0, "roe", everyone)["rank"] == 0.0

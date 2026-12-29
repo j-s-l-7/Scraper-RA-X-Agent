@@ -154,10 +154,9 @@ def test_discount_rates_equal_the_portfolio_settings() -> None:
     cfg = yaml.safe_load((REPO_ROOT / "config" / "profiles.yaml").read_text())
     assert (100 * cfg["bl"]["rf"], 100 * cfg["bl"]["erp"]) == pytest.approx((V.RF, V.ERP))
     assert cfg["profiles"][cfg["default_profile"]]["stop_loss"] == H.STOP
-    ideas = yaml.safe_load((REPO_ROOT / "config" / "methodology.yaml").read_text()).get("ideas", {})
     from ideation.ideas.select import IdeasConfig
 
-    d = IdeasConfig.from_methodology({"ideas": ideas})
+    d = IdeasConfig()
     assert {"mcap": d.min_mcap_cr, "adv20": d.min_adv_cr, "close": d.min_price} == R.FLOORS
 
 

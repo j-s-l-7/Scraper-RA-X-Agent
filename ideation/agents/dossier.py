@@ -35,7 +35,7 @@ ORDER = (
     "gov",
     "data",
 )
-PRICES = ("val", "model", "tech", "liq")
+PRICES = ("val", "model", "tech", "liq", "sector")
 MODES: dict[str, tuple[str, ...]] = {
     "deep_research": ORDER,
     "business": tuple(x for x in ORDER if x not in PRICES),
@@ -44,14 +44,14 @@ MODES: dict[str, tuple[str, ...]] = {
 Filings = Callable[[Company], Section | None]
 
 
-def sections(c: Company) -> list[Section]:
+def sections(c: Company, prices: bool = True) -> list[Section]:
     val = V.valuation(c)
     V.judge_implied(val, c.number("eps_cagr5"))
     parts = [X.snapshot(c), F.growth(c), F.quality(c), F.lender(c) if c.lender else F.balance(c), val]
     return [
         *parts,
         R.model(c),
-        R.peers(c),
+        R.peers(c, prices),
         R.sector(c),
         X.technicals(c),
         X.liquidity(c),
@@ -69,7 +69,7 @@ def build_dossier(
         raise ValueError(f"unknown mode {mode!r}: use one of {', '.join(MODES)}")
     c = ctx.company(company_id)
     d = Dossier(c.id, c.symbol, c.name, ctx.as_of)
-    for s in sections(c):
+    for s in sections(c, mode != "business"):
         d.put(s)
     if filings is not None and (s := filings(c)) is not None:
         d.put(s)

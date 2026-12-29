@@ -6,6 +6,8 @@ the strongest points on each side. It carries no price target and promises no re
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pandas as pd
 
 from ideation.agents import technical as T
@@ -44,7 +46,10 @@ def line_of(c: Check) -> str:
 def thesis(c: Company, d: Dossier, skip: tuple[str, ...] = ()) -> Section:
     """``skip``: sections left out of the question (the business mode leaves out prices and valuation)."""
     s, a = Section("thesis", "Verdict"), c.ctx.as_of
-    checks = [k for k in d.checks() if k.key.partition(".")[0] not in (*skip, "thesis")]
+    # text extracted from filings is shown but not scored: about one guidance figure in seven is misread
+    if "val" in skip:
+        skip = (*skip, "peers")
+    checks = [k for k in d.checks() if k.key.partition(".")[0] not in (*skip, "thesis", "filings")]
     good, bad = ([k for k in checks if k.status == x] for x in ("good", "bad"))
     score = balance_of(checks)
     serious = [k for k in bad if k.weight >= 3 and k.key.startswith(SERIOUS)]
@@ -146,6 +151,18 @@ def data_quality(c: Company, d: Dossier) -> Section:
     s.add("years", "Years of accounts", len(c.years), "n", None, "company accounts")
     s.say("Figures use {data.basis} accounts to {data.quarter} and {data.year}, and prices to {data.price_day}.")
     docs = c.rows("documents")
+    if len(docs):  # the catalogue also lists files that are no longer, or not yet, on disk
+        root = Path(c.ctx.settings.documents_root)
+        there = docs["text_path"].map(lambda p: isinstance(p, str) and (root / p).is_file())
+        s.add(
+            "lost",
+            "Catalogued filings without a file on disk",
+            int((~there.astype(bool)).sum()),
+            "n",
+            a,
+            "local document store",
+        )
+        docs = docs[there.astype(bool)]
     rows = []
     for kind, label in DOCS:
         x = docs[docs["doc_type"] == kind] if len(docs) else docs
@@ -155,7 +172,13 @@ def data_quality(c: Company, d: Dossier) -> Section:
         rows.append([label, len(x), newest])
     s.tables.append(
         Table(
-            "docs", "Filings read", ["Kind", "Files", "Newest"], rows, ["text", "n", "text"], a, "local document store"
+            "docs",
+            "Filings that can be read",
+            ["Kind", "Files", "Newest"],
+            rows,
+            ["text", "n", "text"],
+            a,
+            "local document store",
         )
     )
     g = c.rows("gaps")

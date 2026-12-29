@@ -351,9 +351,19 @@ def build_table(
 LEVELS = (("sub_industry", 6), ("industry", 6), ("industry_group", 6))
 
 
+FLOORS = {"mcap": 500.0, "adv20": 2.0, "close": 20.0}
+"""Market value (Rs crore), traded value a day (Rs crore) and price: the floors of ideas.select.IdeasConfig."""
+
+
+def tradable(table: pd.DataFrame) -> pd.Series:
+    """Companies above the liquidity floors; medians over tiny, untraded names would mislead."""
+    return (table["mcap"] >= FLOORS["mcap"]) & (table["adv20"] >= FLOORS["adv20"]) & (table["close"] >= FLOORS["close"])
+
+
 def compare_group(table: pd.DataFrame, company_id: int) -> tuple[str, str, pd.Index]:
-    """The narrowest class with at least six companies: (level, name, company ids)."""
+    """The narrowest class with enough tradable companies: (level, name, company ids, the company's own included)."""
     row = table.loc[company_id]
+    table = table[tradable(table) | (table.index == company_id)]
     for level, need in LEVELS:
         if pd.notna(row[level]):
             ids = table.index[table[level] == row[level]]

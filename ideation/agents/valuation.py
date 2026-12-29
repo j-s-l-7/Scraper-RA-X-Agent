@@ -301,15 +301,6 @@ def _checks(s: Section, lender: bool) -> None:
             f"years, whose median is {{val.{key}_median}}",
             2,
         )
-    rank = g(f"{key}_rank")
-    if rank is not None and (rank >= 75 or rank <= 20):
-        s.check(
-            "peers",
-            "Cheaper than most of its group" if rank >= 75 else "Dearer than most of its group",
-            "good" if rank >= 75 else "bad",
-            f"{{val.{key}}} against a group median of {{val.{key}_peers}}",
-            1,
-        )
     fcf = g("fcf_yield")
     if fcf is not None and fcf >= 5:
         s.check("fcf", "High free cash flow for the price", "good", "{val.fcf_yield} of market value a year", 2)

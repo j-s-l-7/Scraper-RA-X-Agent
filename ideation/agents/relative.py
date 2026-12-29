@@ -11,11 +11,9 @@ from ideation.agents.context import BENCH_NAME, MODELS, Company
 from ideation.agents.facts import Section, Table, fmt
 from ideation.agents.feature_names import NAMES
 from ideation.agents.fundamentals import SRC
-from ideation.agents.universe import METRICS
+from ideation.agents.universe import FLOORS, METRICS, tradable
 
 HORIZONS = {"1Y": "one year", "3M": "three months"}
-FLOORS = {"mcap": 500.0, "adv20": 2.0, "close": 20.0}
-"""The liquidity floors of config/methodology.yaml (a test compares them)."""
 
 
 # ── the model ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -223,7 +221,11 @@ def nearest(c: Company, n: int = PEERS) -> list[int]:
     return [int(i) for i in t.loc[near, "mcap"].sort_values(ascending=False).index]
 
 
-def peers(c: Company) -> Section:
+PRICE_METRICS = {m for m, x in METRICS.items() if x.group in ("valuation", "price")}
+
+
+def peers(c: Company, prices: bool = True) -> Section:
+    """``prices=False`` leaves out multiples and returns (the business mode)."""
     s, a = Section("peers", "Competitors"), c.ctx.as_of
     level, name, ids = c.group
     t = c.ctx.base.table
@@ -238,8 +240,11 @@ def peers(c: Company) -> Section:
             a,
             "last close",
         )
-    s.say("{peers.group} has {peers.count} listed companies; by market value it is number {peers.size_rank}.")
-    cols = LENDER_COLUMNS if c.lender else COLUMNS
+    s.say(
+        "{peers.group} has {peers.count} companies that trade enough to compare with; by market value it "
+        "is number {peers.size_rank}."
+    )
+    cols = [m for m in (LENDER_COLUMNS if c.lender else COLUMNS) if prices or m not in PRICE_METRICS]
     near = nearest(c)
     rows = [
         [f"{t.at[i, 'symbol']}{' (this company)' if i == c.id else ''}", *(t.at[i, m] for m in cols)]
@@ -261,6 +266,8 @@ def peers(c: Company) -> Section:
     ranks = []
     rows = []
     for m, spec in METRICS.items():
+        if not prices and m in PRICE_METRICS:
+            continue
         st = c.standing(m) if spec.better and (spec.lenders or not c.lender) else None
         if st:
             rows.append([spec.label, spec.group, c.number(m), st["median"], st["rank"], spec.unit])
@@ -289,7 +296,8 @@ def peers(c: Company) -> Section:
             a,
             SRC,
         )
-        _premium(c, s)
+        if prices:
+            _premium(c, s)
     return s
 
 
@@ -303,13 +311,17 @@ def _premium(c: Company, s: Section) -> None:
     if st["rank"] <= 35 and q >= 65:
         s.check("premium", "Priced above its group, and better than its group", "neutral", text, 1)
     elif st["rank"] <= 35 and q <= 45:
-        s.check("premium", "Priced above its group without better returns or growth", "bad", text, 2)
+        s.check("premium", "Dearer than its group without better returns or growth", "bad", text, 2)
     elif st["rank"] >= 60 and q >= 60:
         s.check("premium", "Better than its group and cheaper", "good", text, 2)
     elif q <= 25:
         s.check("premium", "Weaker than most of its group", "bad", text, 1)
     elif q >= 75:
         s.check("premium", "Stronger than most of its group", "good", text, 1)
+
+
+STALE_ROTATION = 14
+"""Days after which a stored rotation reading is shown with its date but no longer judged."""
 
 
 # ── industry group ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -320,7 +332,7 @@ def sector(c: Company) -> Section:
     if pd.isna(g):
         s.add("name", "Industry group", None, reason="the company has no classification")
         return s
-    big = t[(t["mcap"] >= FLOORS["mcap"]) & (t["adv20"] >= FLOORS["adv20"])]
+    big = t[tradable(t)]
     m = big[big["industry_group"] == g]
     src = f"{len(m)} liquid companies of the group"
     s.add("name", "Industry group", str(g), "", a, "NSE classification")
@@ -363,7 +375,8 @@ def sector(c: Company) -> Section:
             "{sector.breadth} of its liquid stocks are above "
             "their 200-day average."
         )
-        if x["quadrant"] in ("Leading", "Lagging"):
+        fresh = (a - x["as_of"]).days <= STALE_ROTATION
+        if fresh and x["quadrant"] in ("Leading", "Lagging"):
             good = x["quadrant"] == "Leading"
             s.check("rotation", "Its industry group leads the market" if good else "Its industry group lags the market",
                     "good" if good else "bad", "{sector.name}, measured on {sector.quad_day}", 1)  # fmt: skip

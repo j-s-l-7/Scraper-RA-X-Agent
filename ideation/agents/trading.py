@@ -10,7 +10,7 @@ import pandas as pd
 
 from ideation.agents import technical as T
 from ideation.agents.context import BENCH_NAME, Company, quarter
-from ideation.agents.facts import Section, Table
+from ideation.agents.facts import Gap, Section, Table
 
 PRICES = "NSE closes, adjusted for splits, bonuses and demergers"
 RETURNS = "NSE closes with dividends added back"
@@ -370,8 +370,12 @@ def events(c: Company) -> Section:
         )
         s.tables.append(Table("reactions", f"Move on results against {BENCH_NAME}, two sessions", ["Results", "Move"],
                               moves[::-1], ["date", "pp+"], a, RETURNS))  # fmt: skip
-        m = moves[-1][1]
-        if abs(m) >= 5:
+        m, end = moves[-1][1], c.row["q_end"]
+        if pd.notna(end) and moves[-1][0] <= end:
+            s.gaps.append(
+                Gap("ev.reaction", "Move on the latest results", "the date of the latest results is not in the data")
+            )
+        elif abs(m) >= 5:
             s.check("reaction", "Last results were well received" if m > 0 else "Last results disappointed",
                     "good" if m > 0 else "bad", "{ev.last_move} against the index after {ev.last}", 2)  # fmt: skip
     act = c.rows("actions")

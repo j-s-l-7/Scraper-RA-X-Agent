@@ -19,6 +19,9 @@ _WORD = re.compile(r"[A-Za-z]{3,}")
 _VOWEL = re.compile(r"[aeiouyAEIOUY]")
 _BAD = re.compile("[\ufffd\ue000-\uf8ff]|\\(cid:\\d+\\)")
 _SENTENCE_END = re.compile(r"[.!?][\"')\]]?\s+(?=[A-Z0-9\"'(\u2022])")
+_SYMBOLS = re.compile(r"[\W_]+")
+_AMOUNT = re.compile(r"\d[,.]\d|%")
+_FIVE_DIGITS = re.compile(r"(?:\d\D*){5}")
 _NUMBERING = re.compile(r"^(?:\d{1,2}(?:\.\d{1,2})*|[IVX]{1,5}|[A-Z])[.)]\s+")
 _SMALL = frozenset("a an and as at by for from in of on or the to with our its".split())  # noqa: SIM905
 
@@ -38,7 +41,7 @@ def is_garbled(page: str) -> bool:
         return True
     if sum(map(len, _BAD.findall(solid))) > 0.05 * len(solid):
         return True
-    if sum(c.isalnum() for c in solid) < 0.45 * len(solid):
+    if len(_SYMBOLS.sub("", solid)) < 0.45 * len(solid):
         return True
     words = _WORD.findall(page)
     if len(words) >= 40 and sum(not _VOWEL.search(w) for w in words) > 0.4 * len(words):
@@ -50,13 +53,13 @@ def is_garbled(page: str) -> bool:
 def is_heading(line: str) -> bool:
     """A short title-like line. Missing one costs little; a sentence or a table row must not pass."""
     s = line.strip()
-    if not 4 <= len(s) <= 80 or s[-1] in ".,;-" or re.search(r"\d[,.]\d|%", s):
+    if not 4 <= len(s) <= 80 or s[-1] in ".,;-" or _AMOUNT.search(s):  # most lines stop here: keep it cheap
         return False
     title = _NUMBERING.sub("", s).rstrip(":")
-    words = re.findall(r"[A-Za-z][A-Za-z'&\-]*", title)
-    if not words or len(words) > 10 or not title[0].isupper() or sum(c.isdigit() for c in title) > 4:
+    if not title or not title[0].isupper() or _FIVE_DIGITS.search(title):
         return False
-    if sum(len(w) >= 3 for w in words) == 0:
+    words = re.findall(r"[A-Za-z][A-Za-z'&\-]*", title)
+    if not words or len(words) > 10 or all(len(w) < 3 for w in words):
         return False
     if title.isupper():
         return len(title) >= 8

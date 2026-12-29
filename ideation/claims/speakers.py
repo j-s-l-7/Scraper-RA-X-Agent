@@ -78,6 +78,7 @@ def _label(line: str) -> tuple[str, str] | None:
     if not m:
         return None
     name = re.sub(rf"^{_TITLE}", "", m.group(1).strip(), flags=re.IGNORECASE).strip()
+    name = re.sub(r"\s*\([^)]*\)$", "", name)  # "A Person (Executive Director)"
     words = name.lower().split()
     if not words or words[0].strip(".") in _NOT_NAMES or len(name) < 3:
         return None
@@ -145,6 +146,19 @@ def _dashed(line: str) -> tuple[str, str] | None:
     return name, m.group(2).strip()
 
 
+_BARE = re.compile(r"^[ \t]*([A-Z][A-Za-z.'’]*(?:[ \t]+[A-Z][A-Za-z.'’]*){1,2})[ \t]*$")
+
+
+def _bare_names(pages: Pages) -> set[str]:
+    """Names standing alone on their own line, again and again: transcripts that use no colon at all."""
+    lines = [ln for _, ls in body_lines(pages) for ln in ls]
+    if sum(1 for ln in lines if _label(ln)) >= 8:
+        return set()
+    hits = Counter(m.group(1) for ln in lines if (m := _BARE.match(ln)))
+    names = {n for n, c in hits.items() if c >= 3 and n.split()[0].lower() not in _NOT_NAMES}
+    return names if sum(hits[n] for n in names) >= 12 else set()
+
+
 def _dashed_roles(pages: Pages) -> dict[str, str]:
     """Speakers headed 'Name - Role', used only when a document has almost no 'Name:' labels."""
     lines = [ln for _, ls in body_lines(pages) for ln in ls]
@@ -176,6 +190,7 @@ def _raw_turns(pages: Pages) -> list[tuple[str, int, list[str]]]:
         return any(_same_person(toks, k) for k in known)
 
     dashed = _dashed_roles(pages)
+    bare = _bare_names(pages)
     out: list[tuple[str, int, list[str]]] = []
     speaker = ""
     for page, lines in rows:
@@ -183,7 +198,9 @@ def _raw_turns(pages: Pages) -> list[tuple[str, int, list[str]]]:
             out.append((speaker, page, []))
         for line in lines:
             head = _dashed(line) if dashed else None
-            if head and head[0] in dashed:
+            if bare and line.strip() in bare:
+                head = (line.strip(), "")
+            if head and (head[0] in dashed or head[0] in bare):
                 speaker = head[0]
                 out.append((speaker, page, []))
                 continue

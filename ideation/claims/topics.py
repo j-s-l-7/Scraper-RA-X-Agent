@@ -70,6 +70,9 @@ TOPICS: dict[str, dict[str, re.Pattern[str]]] = {
     INSURER: {**_INSURER, **_SHARED},
 }
 
+_RESULT_WORD = _rx(
+    r"revenues?|top ?line|growth|grow|margins?|ebitda|profit\w*|sales|volumes?|demand|capex|debt|order\w*|aum|loan\w*|premium\w*|credit cost"
+)
 _INSURER_MARK = _rx(r"combined ratio|gross direct premium|gdpi|vnb|solvency ratio")
 _LENDER_MARK = _rx(r"net interest margins?|nims?|gnpa|gross npas?|stage[- ]3|casa")
 
@@ -164,6 +167,8 @@ def pick(sents: list[Sentence], kind: str = GENERAL, per_topic: int = PER_TOPIC)
             continue
         for topic, rx in TOPICS[kind].items():
             found = rx.findall(text)
+            if topic == "guidance" and not (FIGURE.search(text) or _RESULT_WORD.search(text)):
+                continue  # "we expect" alone also announces the agenda or hopes about someone else
             if found and (value := score(text, len(found), sent.qa)) >= MIN_SCORE:
                 # the topic whose words come first is what the sentence is about
                 value += 1.0 - rx.search(text).start() / len(text)

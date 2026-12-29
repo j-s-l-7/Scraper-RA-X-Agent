@@ -177,6 +177,7 @@ def current_fy(d: date) -> int:
 
 def target_period(s: str, doc_date: date) -> tuple[str, int | None, int] | None:
     """(label, fiscal year, half) of the one period the sentence is about, or None."""
+    s = s.replace("’", "'").replace("‘", "'")
     now = current_fy(doc_date)
     if _SPAN.search(s):
         return None
@@ -185,7 +186,7 @@ def target_period(s: str, doc_date: date) -> tuple[str, int | None, int] | None:
         years = {(int(m.group("y")) + 2000, "") for m in _SHORT_RANGE.finditer(s)}
     # a year written out settles what "this year" or "next year" meant
     relative = [False, False] if years else [bool(_THIS.search(s)), bool(_NEXT.search(s))]
-    medium = bool(_MEDIUM.search(s))
+    medium = bool(_MEDIUM.search(s)) and not years  # "long-term growth" beside a named year is description
     if not years and not any(relative) and not medium and doc_date.month not in (4, 5, 6) and _STANDING.search(s):
         relative = [True, False]  # guidance "maintained" or "raised" with no year named is this year's
     if len(years) + sum(relative) + medium != 1:
@@ -200,7 +201,7 @@ def target_period(s: str, doc_date: date) -> tuple[str, int | None, int] | None:
         if relative[1] and doc_date.month in (4, 5, 6):
             return None  # on a fourth-quarter call "next year" may be the one that has just begun
         fy = now + relative[1]
-    if not half and _SECOND_HALF.search(s):
+    if not half and _SECOND_HALF.search(s) and not re.search(r"(?i)full[- ]year|for the year", s):
         half = 2
     if fy < now or fy > now + 8:
         return None
@@ -215,7 +216,7 @@ _AHEAD = _rx(
 )
 _PAST = _rx(
     r"\b(?:was|were|had|grew|stood|achieved|delivered|reported|recorded|registered|posted|came in|has been|have been|last (?:year|fiscal|quarter)|"
-    r"previous (?:year|fiscal)|as (?:on|at)|so far|till date|already)\b"
+    r"previous (?:year|fiscal)|as (?:on|at)|so far|till date|already|have (?:done|incurred|spent|made|invested)|exceeded|surpassed|started)\b"
 )
 _HEDGE = _rx(
     r"\b(?:not|no|never|cannot|if|unless|assuming|assume|may|might|could|would|hope|hopefully|difficult|challeng\w+|"
@@ -244,10 +245,29 @@ def _whole_company(s: str, at: int, metric: str) -> bool:
     return last in _WHOLE or bool(re.fullmatch(r"fy\d*", last)) or metric in ("store_additions", "capacity_additions")
 
 
+_PART = _rx(
+    r"\b(?:ebit|alone|apart from|excluding (?!one-time)|other than|except|put together|front|brands?|contracts?|joint ventures?|"
+    r"gbp|eur|pounds?|euros?|out of (?:these|those|the) orders|itself|crores of orders)\b|[£€]"
+)
+# "revenue from <something>", "growth in <something>": anything but a period, a range or an amount names a part
+_OF_WHAT = _rx(
+    r"^(?:\s+(?!from\b|in\b|for\b)[a-z]+){0,2}?\s+(?:from|in|for)\s+(?!fy\b|'?\d|fiscal|financial|this|next|the (?:current|next|coming|full|"
+    r"range|financial|fiscal|year|medium)|that\s+\d|a range|range|inr|rs|₹|excess|medium|constant|around|about|between|terms)\w"
+)
+_OTHER_FIGURE = _rx(r"\b(?:margins?|ebitda|pat|profits?)\b")
+
+
 def disqualified(s: str) -> bool:
     """Not a forward statement by the company about itself: past, conditional, negated, or about someone else."""
     plain = _AGAINST.sub(" ", s)
-    return bool("?" in s or not _AHEAD.search(s) or not _OWN.search(s) or _HEDGE.search(plain) or _PAST.search(plain))
+    return bool(
+        _PART.search(s)
+        or "?" in s
+        or not _AHEAD.search(s)
+        or not _OWN.search(s)
+        or _HEDGE.search(plain)
+        or _PAST.search(plain)
+    )
 
 
 def read_sentence(s: str, doc_date: date) -> Guidance | None:
@@ -265,10 +285,16 @@ def read_sentence(s: str, doc_date: date) -> Guidance | None:
     name, match, kind = found[0]
     if not _whole_company(s, match.start(), name):
         return None
+    if name != "store_additions" and _OF_WHAT.match(s[match.end() :]):
+        return None
     every = values(s, "amount_or_pct") if kind in ("pct", "amount", "amount_or_pct") else values(s, kind)
     if len(every) != 1:
         return None
     at, low, high, unit = every[0]
+    if name not in ("ebitda_margin", "capex") and _OTHER_FIGURE.search(
+        s[min(match.end(), at) : max(match.start(), at)]
+    ):
+        return None  # the figure belongs to the other thing named between them
     growth = name.endswith("growth") or name == "order_inflow"
     if (
         not growth

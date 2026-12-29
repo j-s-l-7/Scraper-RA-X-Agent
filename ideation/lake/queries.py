@@ -486,18 +486,41 @@ AGENT_QUOTES = NamedQuery(
     doc="Last bhavcopy row per symbol. Index on (symbol, date).",
 )
 
+AGENT_METRICS = NamedQuery(
+    "agent_metrics",
+    """
+    select m.metric_id, m.section, p.name as parent, m.name
+    from equity.metric m left join equity.metric p on p.metric_id = m.parent_metric_id
+    where m.source = 'screener' and m.section in ('profit-loss', 'quarters', 'balance-sheet', 'cash-flow', 'ratios')
+    """,
+    sources=("equity.metric",),
+    doc="Statement line catalogue, used to map canonical names to metric ids.",
+)
+AGENT_BASIS = NamedQuery(
+    "agent_basis",
+    """
+    select f.company_id, f.basis, f.period_type, max(f.period_end) as last_end,
+           count(*) filter (where f.period_type = 'A' and f.period_end > %(a_since)s
+                               or f.period_type = 'Q' and f.period_end > %(q_since)s) as n
+    from equity.financial_fact f
+    where f.metric_id = any(%(profit_ids)s) and f.period_type in ('A', 'Q')
+    group by 1, 2, 3
+    """,
+    sources=("equity.financial_fact",),
+    doc="How many recent years and quarters each basis covers, to choose consolidated or standalone per company.",
+)
 AGENT_FACTS = NamedQuery(
     "agent_facts",
     """
-    select f.company_id, f.basis, m.section, m.name, f.period_type, f.period_end, f.value::float8
-    from equity.financial_fact f join equity.metric m on m.metric_id = f.metric_id
-    where f.company_id = any(%(ids)s) and m.source = 'screener' and m.parent_metric_id is null
-      and m.name = any(%(names)s) and f.value is not null
-      and ((f.period_type = 'Q' and f.period_end >= %(q_since)s)
-           or (f.period_type = 'A' and f.period_end >= %(a_since)s))
+    select f.company_id, f.metric_id, f.period_type, f.period_end, f.value::float8 as value
+    from unnest(%(ids)s::int[], %(basis_a)s::text[], %(basis_q)s::text[]) b(company_id, ba, bq)
+    join equity.financial_fact f on f.company_id = b.company_id and f.metric_id = any(%(metrics)s)
+      and f.value is not null
+      and ((f.period_type in ('A', 'H') and f.basis = b.ba and f.period_end >= %(a_since)s)
+           or (f.period_type = 'Q' and f.basis = b.bq and f.period_end >= %(q_since)s))
     """,
-    sources=("equity.financial_fact", "equity.metric"),
-    doc="Annual and quarterly statement lines, both bases. ~700 rows per company; ~30 ms for one.",
+    sources=("equity.financial_fact",),
+    doc="Statement lines on one basis per company. 'H' rows carry interim balance sheets.",
 )
 
 AGENT_VALUATION = NamedQuery(

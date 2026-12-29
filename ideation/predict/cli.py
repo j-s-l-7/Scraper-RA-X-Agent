@@ -49,6 +49,8 @@ def predict_cmd(
     from ideation.predict import cal as calmod
     from ideation.predict import challenger, live, persist, reference, score
     from ideation.predict.assemble import assemble
+    from ideation.predict.params import params_path, params_table, write_params
+    from ideation.regime.store import write_state
     from ideation.report import store as rstore
     from ideation.runs import RunRegistry
     from ideation.trials.registry import load_family
@@ -82,6 +84,7 @@ def predict_cmd(
             stats: dict[str, Any] = {"as_of": str(anchor), "snap_id": snap.snap_id, "reference_snap": ref_snap,
                                      "regime": ld.tech.labels,
                                      "build_s": round(time.perf_counter() - t0, 1), "horizons": {}}  # fmt: skip
+            write_state(conn, run.run_id, anchor, ld.tech.regime, ld.tech.labels, ld.tech.rrg)
             n_rows = 0
             for h in horizons:
                 fam, ship, chal_id = SHIPPED[h]
@@ -112,8 +115,10 @@ def predict_cmd(
                     raise RuntimeError("driver contributions do not sum to the score")
                 rows = persist.prediction_rows(df, run.run_id, _model_id(conn, spec.config_hash, h), h, anchor, ship)
                 n_rows += persist.write_predictions(conn, rows)
+                n_params = write_params(params_table(sc, base, reg), params_path(settings.data_dir, snap.snap_id, h))
                 stats["horizons"][h] = {
                     "model": ship, "config_hash": spec.config_hash[:12], "n_scored": len(df), "n_persisted": len(rows),
+                    "n_params": n_params,
                     "n_ood": int(df["ood"].sum()), "calibration": lc.describe(), "ood_guard": ood.describe(),
                     "challenger": cinfo,
                 }  # fmt: skip

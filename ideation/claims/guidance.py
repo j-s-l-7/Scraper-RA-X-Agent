@@ -1,4 +1,4 @@
-# ruff: noqa: E501
+# ruff: noqa: E501, SIM905
 """Management's numeric guidance as records, and what later happened to it.
 
 Precision first: a sentence yields a record only when it holds exactly one known metric, exactly one value and one
@@ -225,7 +225,7 @@ _HEDGE = _rx(
     r"quarter on quarter|sequential\w*|earlier|previously|used to|cumulative|each|per)\b|n't\b|\$|usd|dollar"
 )
 # words allowed right before a metric; any other word there names a part of the company ("gold loan growth")
-_WHOLE = frozenset(  # noqa: SIM905 (word lists read better as text)
+_WHOLE = frozenset(
     "least upto around a an the our we us in of for on at to and or with is be are as its company company's consolidated overall total "
     "full year annual expect expects expecting target targeting aim aiming guide guiding guidance achieve achieving "
     "deliver delivering maintain maintaining see seeing have having will shall should looking plan planning "

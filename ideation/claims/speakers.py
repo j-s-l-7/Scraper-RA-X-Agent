@@ -1,4 +1,4 @@
-# ruff: noqa: E501
+# ruff: noqa: E501, SIM905
 """A transcript as speaker turns with a role, so that only management's own words are quoted as management's.
 
 Roles come from the participant list on the front pages, from the moderator's introductions of analysts and from cues
@@ -49,7 +49,7 @@ _GENERIC = {
     "participant": ANALYST,
     "analyst": ANALYST,
 }
-_NOT_NAMES = frozenset(  # noqa: SIM905 (word lists read better as text)
+_NOT_NAMES = frozenset(
     "sub ref re date email e-mail tel phone fax cin website venue time encl note source subject dear to from scrip symbol "
     "code isin address office the and so now but management's first second third fourth fifth question answer q a "
     "revenue ebitda margin margins outlook highlights overall total key update updates business segment also next "

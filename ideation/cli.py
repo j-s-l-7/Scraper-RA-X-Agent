@@ -37,6 +37,7 @@ def _register_subapps() -> None:
     from ideation.predict.cli import app as predict_app
     from ideation.report.cli import holdout_app, report_app
     from ideation.retrieval.cli import app as docs_app
+    from ideation.risk.cli import risk_cmd
     from ideation.tactical.cli import app as tactical_app
     from ideation.text.cli import app as text_app
     from ideation.tools.cli import market_status_cmd, tax_cmd
@@ -62,6 +63,7 @@ def _register_subapps() -> None:
     app.command("market-status")(market_status_cmd)
     app.add_typer(ledger_app, name="ledger")
     app.add_typer(docs_app, name="docs")
+    app.command("risk")(risk_cmd)
 
 
 _register_subapps()

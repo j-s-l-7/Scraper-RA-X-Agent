@@ -80,8 +80,7 @@ def outcomes(store: Any, members: pd.DataFrame, anchors: list[date]) -> list[bt.
     cal = store.calendar
     plan = []
     for a in anchors:
-        month_ends = [cal.last_good_on_or_before((pd.Timestamp(a) + pd.offsets.MonthEnd(k)).date())
-                      for k in range(0 if pd.Timestamp(a).is_month_end else 1, 14)]  # fmt: skip
+        month_ends = [cal.last_good_on_or_before((pd.Timestamp(a) + pd.offsets.MonthEnd(k)).date()) for k in range(14)]
         months = [m for m in month_ends if m > a][:12]
         nxt = anchors[anchors.index(a) + 1] if a != anchors[-1] else None
         plan.append((a, cal.entry_session(a), months, cal.entry_session(nxt) if nxt else None))

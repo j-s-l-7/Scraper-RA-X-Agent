@@ -61,7 +61,8 @@ def _rx(pattern: str) -> re.Pattern[str]:
 _GROW = r"(?:growth|grow(?:ing)?)"
 METRICS: dict[str, tuple[re.Pattern[str], str]] = {
     # name: (pattern, kind of value: 'pct', 'amount', 'count', 'amount_or_pct')
-    "ebitda_margin": (_rx(r"\b(?:ebitda|operating)\s+margins?\b"), "pct"),
+    "ebitda_margin": (_rx(r"\bebitda\s+margins?\b"), "pct"),
+    "operating_margin": (_rx(r"\b(?:operating|ebit)\s+margins?\b"), "pct"),
     "volume_growth": (_rx(rf"\bvolume\s+{_GROW}\b|\b{_GROW}\s+in\s+(?:sales\s+)?volumes?\b|\bsales\s+volume\s+{_GROW}\b"), "pct"),
     "revenue_growth": (
         _rx(rf"\b(?:revenues?|top[- ]?line|sales)\s+{_GROW}(?:\s+guidance)?\b|\b{_GROW}\s+in\s+(?:revenues?|top[- ]?line|sales)\b|"
@@ -148,10 +149,10 @@ def values(s: str, kind: str) -> list[tuple[int, float | None, float | None, str
 
 
 # ── the target period ────────────────────────────────────────────────────────────────────────────────────────
-_FY = r"(?:fy|fiscal(?:\s+year)?|financial\s+year)\s*'?\s*(?:(?:20)?\d\d\s*-\s*'?\s*)?(?P<y>(?:20)?\d\d)\b"
+_FY = r"(?:fy|fiscal(?:\s+year)?|financial\s+year|\byear(?=\s*'\d))\s*'?\s*(?:(?:20)?\d\d\s*-\s*'?\s*)?(?P<y>(?:20)?\d\d)\b"
 _SPAN = _rx(
     r"\b(?:from|starting|since|till|until)\s+(?:the\s+)?(?:(?:end|beginning)\s+of\s+)?(?:fy|fiscal)"
-    r"|\bfy\s*'?\s*(?:20)?\d\d\s*(?:and|&|to|or)\s+(?:fy\s*)?'?\s*(?:20)?\d\d\b"
+    r"|\bfy\s*'?\s*(?:20)?\d\d\s*(?:and|&|to|or|,)\s*(?:fy\s*)?'?\s*(?:20)?\d\d\b"
 )
 _OWN = _rx(r"\b(?:we|our|us|company|guidance)\b")
 _AGAINST = _rx(r"\b(?:compared (?:to|with)|over|versus|vs\.?) (?:the )?(?:previous|last) (?:year|fiscal)\b")
@@ -246,7 +247,7 @@ def _whole_company(s: str, at: int, metric: str) -> bool:
 
 
 _PART = _rx(
-    r"\b(?:ebit|alone|apart from|excluding (?!one-time)|other than|except|put together|front|brands?|contracts?|joint ventures?|"
+    r"\b(?:alone|in the new|for the new|add(?:s|ing)? to (?:the|our)|these \d|apart from|excluding (?!one-time)|other than|except|put together|front|brands?|contracts?|joint ventures?|"
     r"gbp|eur|pounds?|euros?|out of (?:these|those|the) orders|itself|crores of orders)\b|[£€]"
 )
 # "revenue from <something>", "growth in <something>": anything but a period, a range or an amount names a part
@@ -374,6 +375,7 @@ def compare(current: list[Guidance], previous: list[Guidance]) -> list[Guidance]
 # ── delivery ─────────────────────────────────────────────────────────────────────────────────────────────────
 _LOWER_IS_BETTER = ("debt",)
 _NO_FIGURE = {
+    "operating_margin": "the reported results give EBITDA margin, which may not be the margin meant",
     "volume_growth": "volumes are not in the reported results",
     "order_inflow": "order inflow is not in the reported results",
     "loan_growth": "the loan book is not in the reported results",

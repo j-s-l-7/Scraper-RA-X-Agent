@@ -37,6 +37,10 @@ def test_clear_guidance_is_read(sentence, metric, low, high, unit, period):
         "We expect EBITDA margin to improve by 2% this year.",  # a change, not a level
         "We will bring down debt by another INR 300 crores next year.",  # a change, not a level
         "We expect revenue growth of 18%.",  # no period
+        "Our unit should give us revenue of INR 30 crores this year.",  # one part of the company
+        "We are going to reduce our debt by roughly INR 300 crores this year.",  # a change, not a level
+        "We have another INR 200 crores of capex planned this year.",  # what is left, not the total
+        "And you have given guidance of 15% revenue growth this year, we expect that.",  # the question repeated
         "We expect revenue growth of 18% this year and next year.",  # two periods
         "We will spend capex of INR 500 crores from the end of FY28.",  # a programme, not a year
         "We do not expect revenue growth of 18% this year.",  # negated
@@ -49,6 +53,10 @@ def test_anything_ambiguous_is_skipped(sentence):
 def test_next_year_is_ambiguous_on_a_fourth_quarter_call():
     assert G.read_sentence("We expect revenue growth of 18% next year.", date(2026, 5, 1)) is None
     assert G.read_sentence("We expect revenue growth of 18% this year.", date(2026, 5, 1)).period == "FY27"
+
+
+def test_operating_margin_is_not_taken_for_ebitda_margin():
+    assert G.read_sentence("Our operating margin guidance for FY27 is 20% to 22%.", JULY).metric == "operating_margin"
 
 
 def rec(low, high, metric="revenue_growth", unit="%", fy=2027, half=0):

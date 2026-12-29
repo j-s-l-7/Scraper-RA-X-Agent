@@ -51,10 +51,11 @@ def test_later_prices_leave_the_book_identical(tmp_path: Path, mode: str) -> Non
     pd.testing.assert_series_equal(clean, _book(store.poison_after(A, mode), A), check_exact=True)  # type: ignore[arg-type]
 
 
-def test_earlier_prices_do_change_the_book(tmp_path: Path) -> None:
-    """The control: without it the test above would also pass if prices were never read."""
+def test_visible_prices_do_change_the_book(tmp_path: Path) -> None:
+    """The control: same stored predictions and features, other visible prices. Without it the test above would also pass if
+    prices were never read."""
     store = make_store(tmp_path)
-    assert not _book(store, A).equals(_book(store.poison_after(date(2019, 3, 1), "shuffle"), A))
+    assert not _book(store, A).equals(_book(store, date(2019, 5, 31)))
 
 
 def test_the_next_book_sees_the_old_one_marked_at_the_anchor_only() -> None:

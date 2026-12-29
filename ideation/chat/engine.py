@@ -174,13 +174,16 @@ def capital_in(question: str, default: float = 1_000_000.0) -> float:
     return default
 
 
+ANALYST = re.compile(r"\b(?:sir|madam|ma'am|congratulations|my (?:first |next |second )?question)\b", re.I)
+
+
 def passage(text: str, topic: str, limit: int = 420) -> str:
     """The run of whole sentences in a page extract that says most about the topic, word for word; "" when none does."""
     parts = [p.strip() for p in re.split(r"(?<=[.?!])\s+(?=[A-Z\"“])", " ".join(text.split()))]
     want = {w.lower().rstrip("s") for w in re.findall(r"[A-Za-z]{3,}", topic)}
     score = [
         len({w for w in want if re.search(rf"\b{re.escape(w)}", p, re.I)})
-        if len(p.split()) >= 6 and len(p) <= limit and not p.endswith("?")
+        if len(p.split()) >= 6 and len(p) <= limit and not p.endswith("?") and not ANALYST.search(p)
         else 0
         for p in parts
     ]

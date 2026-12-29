@@ -15,7 +15,7 @@ from ideation.agents.facts import PLACEHOLDER, Dossier, Quote, UnknownFactError,
 from ideation.chat.guard import breaches
 from ideation.llm.client import LlmBudgetExceeded, LlmClient, LlmError
 
-VERSION = "chat-1"
+VERSION = "chat-2"
 CITE = re.compile(r"\[q(\d+)\]")
 ALLOWED = re.compile(
     r"\bFY ?\d{2,4}\b|\bQ[1-4]\b|\bH[12]\b|\bNifty ?\d+\b|\b52[- ]week\b|\b(?:50|200)[- ]day\b|\b[A-Z]{2,}\d+[A-Z]*\b|\bS&P ?500\b|"
@@ -37,7 +37,9 @@ SYSTEM = (
     "the evidence is thin. (5) Do not promise returns and do not tell the reader to buy or sell: say "
     "what the evidence favours. "
     "(6) The model's rank is weak evidence. (7) Explain why, linking facts, instead of listing them. "
-    "Each sentence stands alone."
+    "Each sentence stands alone. "
+    "(8) Name the measure next to its value: 'a P/E of {TCS:val.pe}'. (9) A passage without a speaker may be an analyst's "
+    "question: attribute it to 'the call' or 'the report', and to management only when a speaker or a report is named."
 )
 SCHEMA: dict[str, Any] = {
     "type": "object", "additionalProperties": False, "required": ["answer", "sections"],

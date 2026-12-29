@@ -112,5 +112,5 @@ def test_small_helpers() -> None:
 
 
 def test_country_data_is_read_on_this_computer_only() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="this computer only"):
         World("http://example.com/api")

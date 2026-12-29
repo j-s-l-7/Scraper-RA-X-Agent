@@ -137,7 +137,7 @@ _GENERIC = frozenset(
     "about around approximately total another additional balance remaining rest all both some more most now currently already further such other same very well work works progress under process time timeline "
     "crore crores lakh million billion percent capex capital expenditure investment company business think see believe continue remain within over during into before after while where what when well "
     "project projects plant plants facility facilities unit units line lines capacity capacities expansion phase stage product products market markets range set get getting done fully full entire "
-    "face faced facing slight slightly slippage satisfactory progressing smoothly happy glad share further upgrade upgradation expanded newly brand expect "
+    "almost nearly four-five two-three three-four face faced facing slight slightly slippage satisfactory progressing smoothly happy glad share further upgrade upgradation expanded newly brand expect "
     "today then there here they their its you your are was were can could may might one two three four five six seven eight nine ten per annum revenue growth sales margin margins just only much many "
     "existing large big small major key good great strong happy pleased successfully successful recently begin beginning go live stream functional take place happen january february march april june july august "
     "september october november december announced mentioned said says know mean right sir really look looking forward date various several certain particular different respective important key main core possible "
@@ -168,7 +168,7 @@ def _amount(m: re.Match[str]) -> str:
     return f"{n:g} {unit}"
 
 
-_QUOTING = re.compile(r"\b(?:[Aa]s\s+)?(?:Mr\.?\s+|Ms\.?\s+|Dr\.?\s+)?[A-Z][A-Za-z]+(?:\s+[A-Z][a-z]+)?(?:\s*(?:ji|sir|Ji|Sir))?\s+(?:said|mentioned|told|explained|says)\b")
+_QUOTING = re.compile(r"\b(?:[Aa]s\s+)?(?:Mr\.?\s+|Ms\.?\s+|Dr\.?\s+)?[A-Z][A-Za-z]+(?:\s+[A-Z][a-z]+)?(?:\s*(?:ji|sir|Ji|Sir))?\s+(?:said|mentioned|told|explained|says)\b|\b(?:Mr|Ms|Mrs|Dr|Shri)\.?\s+[A-Z][A-Za-z.]+(?:\s+[A-Z][A-Za-z]+)?|^(?:And\s+|So,?\s+)?[A-Z][a-z]+ing\b")
 """A colleague named as the source is not what the promise is about."""
 _KIND = _rx(rf"((?:[a-z][\w-]*\s+){{1,4}})(?={_ASSET}\b)|\b(?:launch(?:ed|ing)?|roll(?:ed|ing)?[- ]out|introduc\w+)\s+((?:[\w-]+\s*){{1,7}})|((?:[\w-]+\s+){{1,4}})(?:products?|solutions?|platforms?|brands?|models?|variants?|programs?|programmes?)\b")
 

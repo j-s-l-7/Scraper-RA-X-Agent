@@ -174,6 +174,8 @@ def extract(sents: list[Any], said: date) -> list[tuple[G.Guidance, Any]]:
     return [v for v in out.values() if v is not None]
 
 
+ROUND = 1.0
+"""Points under a promised growth rate that still count as met: such rates are said in round numbers."""
 UNSURE_DEBT = "reported borrowings include leases and are before cash, which may not be the debt meant"
 UNSURE_SIZE = "the figure is far from the company's own size, so it may be for one part of it"
 
@@ -229,7 +231,7 @@ def outcomes(found: list[G.Guidance], actuals: Any) -> list[G.Outcome]:
 def _looked_up(found: list[G.Guidance], actuals: Any) -> list[G.Outcome]:
     out = []
     for g in found:
-        if g.period[0] != "Q" and g.metric not in COLUMN:
+        if g.period[0] != "Q" and g.metric not in (*COLUMN, "revenue_growth"):
             out += G.delivery([g], actuals)
             continue
         if g.metric in G._NO_FIGURE and g.metric not in COLUMN:
@@ -270,6 +272,8 @@ def _judge(g: G.Guidance, actual: float) -> str:
     if g.metric in (*_LOWER, "tax_rate"):
         top = g.high if g.high is not None else g.low
         return G.MET if actual <= top + (1.0 if g.metric == "tax_rate" else 0.1) else G.MISSED
+    if g.metric.endswith("growth") and g.low is not None and g.low - ROUND <= actual < g.low:
+        return G.MET
     return G.judge(g, actual)
 
 

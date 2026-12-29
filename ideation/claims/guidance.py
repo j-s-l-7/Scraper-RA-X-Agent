@@ -91,7 +91,7 @@ _SCALE_RX = r"(?P<scale>lakh\s+crores?|crores?|cr\b|billion|million)"
 AMOUNT_VALUE = _rx(
     rf"(?<![\d.,$])(?:{_CCY})?(?:(?P<lo>{_NUM})\s*(?:{_SCALE_RX.replace('scale', 'scale0')}\s*)?{_DASH}(?:{_CCY})?)?(?P<hi>{_NUM})\s*(?P<plus>\+)?\s*{_SCALE_RX}(?P<after>\s*(?:\+|plus\b|and above\b|or more\b))?"
 )
-COUNT_VALUE = _rx(r"(?<![\d.,])(?:(?P<lo>\d{1,4})\s*(?:-|to)\s*)?(?P<hi>\d{1,4})(?P<plus>\+)?\s+(?:(?:new|more|additional|net)\s+){0,3}(?:stores|branches|outlets|restaurants)")  # fmt: skip
+COUNT_VALUE = _rx(r"(?<![\d.,])(?:(?P<lo>\d{1,4})\s*(?:-|to|and)\s*)?(?P<hi>\d{1,4})(?P<plus>\+)?\s+(?:(?:new|more|additional|net)\s+){0,3}(?:stores|branches|outlets|restaurants)")  # fmt: skip
 CAPACITY_VALUE = _rx(
     rf"(?<![\d.,])(?:(?P<lo>{_NUM})\s*(?:-|to)\s*)?(?P<hi>{_NUM})\s*(?P<plus>\+)?\s*(?P<phys>mw|gw|mtpa|million tonnes(?: per annum)?|beds|rooms|keys)\b"
 )
@@ -155,7 +155,7 @@ _SPAN = _rx(
 )
 _OWN = _rx(r"\b(?:we|our|us|company|guidance)\b")
 _AGAINST = _rx(r"\b(?:compared (?:to|with)|over|versus|vs\.?) (?:the )?(?:previous|last) (?:year|fiscal)\b")
-_BY = _rx(r"\bby\s+(?:(?:another|about|around|approximately|at least)\s+)*(?:(?:inr|rs\.?|₹)\s*)?$")
+_BY = _rx(r"\bby\s+(?:(?:another|about|around|approximately|roughly|nearly|at least)\s+)*(?:(?:inr|rs\.?|₹)\s*)?$")
 _A_CHANGE = _rx(r"^\s*(?:of\s+)?(?:improvement|expansion|increase|reduction|decline|decrease|jump|growth in margin)")
 _SHORT_RANGE = _rx(r"(?<![\w.,%])(?:20\d\d\s*-\s*|'\d\d\s*-\s*')(?P<y>\d\d)\b(?!\s*(?:%|crores?))")
 FY_REF = _rx(rf"\b(?:(?P<half>h[12]|(?:first|second)\s+half\s+(?:of\s+)?(?:the\s+)?))?\s*{_FY}")
@@ -201,7 +201,7 @@ def target_period(s: str, doc_date: date) -> tuple[str, int | None, int] | None:
         if relative[1] and doc_date.month in (4, 5, 6):
             return None  # on a fourth-quarter call "next year" may be the one that has just begun
         fy = now + relative[1]
-    if not half and _SECOND_HALF.search(s) and not re.search(r"(?i)full[- ]year|for the year", s):
+    if not half and _SECOND_HALF.search(s) and not _THIS.search(s):
         half = 2
     if fy < now or fy > now + 8:
         return None
@@ -254,12 +254,25 @@ _OF_WHAT = _rx(
     r"^(?:\s+(?!from\b|in\b|for\b)[a-z]+){0,2}?\s+(?:from|in|for)\s+(?!fy\b|'?\d|fiscal|financial|this|next|the (?:current|next|coming|full|"
     r"range|financial|fiscal|year|medium)|that\s+\d|a range|range|inr|rs|₹|excess|medium|constant|around|about|between|terms)\w"
 )
+_WHOLE_REVENUE = _rx(
+    r"\b(?:(?:our|consolidated|overall|total|company'?s?|full[- ]year)\s+(?:\w+\s+){0,2}?(?:revenues?|top[- ]?line|turnover)"
+    r"|(?:revenues?|top[- ]?line|turnover)\s+(?:guidance|target|outlook)"
+    r"|(?:target\w*|guid\w+|expect(?:ing)?)\s+(?:(?!crore|it\b|inr|rs)\w+\s+){0,3}?(?:revenues?|top[- ]?line|turnover)"
+    r"|target\w*\s+[^.]{0,45}?\b(?:top[- ]?line|turnover)|as a whole)\b"
+)
+_ONE_PIECE = _rx(r"\b(?:units?|venture|capacit(?:y|ies)|pipeline|help\w*|contribut\w+|generate|gold loan)\b")
+_REMAINDER = _rx(r"\b(?:another|remaining|balance|yet to)\b")
+_PAY_DOWN = _rx(
+    r"\b(?:reduc\w+|repay\w*|pa(?:y|id) (?:down|off)|bring(?:ing)? down)\b(?![^.]{0,40}?\b(?:to|at|below|under)\s+(?:about\s+|around\s+)?(?:inr|rs|₹|\d))"
+)
 _OTHER_FIGURE = _rx(r"\b(?:margins?|ebitda|pat|profits?)\b")
 
 
 def disqualified(s: str) -> bool:
     """Not a forward statement by the company about itself: past, conditional, negated, or about someone else."""
     plain = _AGAINST.sub(" ", s)
+    if re.search(r"(?i)\byou(?:'ve| have| had| are| were)\b", s):
+        return True  # someone repeating the company's words back to it
     return bool(
         _PART.search(s)
         or "?" in s
@@ -270,8 +283,20 @@ def disqualified(s: str) -> bool:
     )
 
 
+def _wrong_kind(s: str, name: str) -> bool:
+    """Words showing that the figure is not the whole company's level for the year."""
+    if name == "revenue":
+        return not _WHOLE_REVENUE.search(s) or bool(_ONE_PIECE.search(s))
+    if name == "debt":
+        return bool(_PAY_DOWN.search(s) or _ONE_PIECE.search(s))
+    if name == "capex":
+        return bool(_REMAINDER.search(s))
+    return name == "store_additions" and "gold loan" in s.lower()
+
+
 def read_sentence(s: str, doc_date: date) -> Guidance | None:
     """The record a sentence supports, or None. ``quote`` is left for the caller."""
+    s = s.replace("–", "-").replace("—", "-").replace("’", "'")
     if disqualified(s):
         return None
     found = [(name, m, kind) for name, (rx, kind) in METRICS.items() for m in rx.finditer(s)]
@@ -283,6 +308,8 @@ def read_sentence(s: str, doc_date: date) -> Guidance | None:
     if len({f[0] for f in found}) != 1:
         return None
     name, match, kind = found[0]
+    if _wrong_kind(s, name):
+        return None
     if not _whole_company(s, match.start(), name):
         return None
     if name != "store_additions" and _OF_WHAT.match(s[match.end() :]):

@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any
 
 from ideation.agents import fundamentals as F
+from ideation.agents import positioning as P
 from ideation.agents import relative as R
 from ideation.agents import trading as X
 from ideation.agents import valuation as V
@@ -23,19 +24,22 @@ ORDER = (
     "qual",
     "bs",
     "bank",
+    "expectations",
     "filings",
     "val",
     "model",
     "peers",
     "sector",
     "tech",
+    "derivatives",
     "liq",
     "own",
+    "insiders",
     "ev",
     "gov",
     "data",
 )
-PRICES = ("val", "model", "tech", "liq", "sector")
+PRICES = ("val", "model", "tech", "derivatives", "liq", "sector")
 MODES: dict[str, tuple[str, ...]] = {
     "deep_research": ORDER,
     "business": tuple(x for x in ORDER if x not in PRICES),
@@ -47,6 +51,7 @@ Filings = Callable[[Company], Section | None]
 def sections(c: Company, prices: bool = True) -> list[Section]:
     val = V.valuation(c)
     V.judge_implied(val, c.number("eps_cagr5"))
+    own = X.ownership(c)
     parts = [X.snapshot(c), F.growth(c), F.quality(c), F.lender(c) if c.lender else F.balance(c), val]
     return [
         *parts,
@@ -55,7 +60,10 @@ def sections(c: Company, prices: bool = True) -> list[Section]:
         R.sector(c),
         X.technicals(c),
         X.liquidity(c),
-        X.ownership(c),
+        own,
+        P.expectations(c, prices),
+        P.insiders(c, own),
+        P.derivatives(c),
         X.events(c),
         X.governance(c),
     ]

@@ -10,9 +10,9 @@ from ideation.agents.render import MARK, quote_md, section_md, table_md
 
 PARTS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("Valuation", ("val", "peers", "model")),
-    ("Earnings", ("gr", "qual")),
-    ("Management", ("filings", "own")),
-    ("Risks", ("bs", "bank", "gov", "tech", "liq", "ev", "sector")),
+    ("Earnings", ("gr", "qual", "expectations")),
+    ("Management", ("filings", "own", "insiders")),
+    ("Risks", ("bs", "bank", "gov", "tech", "derivatives", "liq", "ev", "sector")),
 )
 """The reading order of a memo: valuation, earnings, management, risks, thesis."""
 FOCUS: tuple[tuple[str, tuple[str, ...]], ...] = (
@@ -21,14 +21,17 @@ FOCUS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"debt|leverage|borrow|balance sheet|cash flow|capex|working capital|dilut", ("bs", "bank")),
     (r"npa|bad loans?|deposits?|asset quality|\broa\b", ("bank",)),
     (r"quality|accounting|beneish|piotroski|roe\b|roce\b|return on", ("qual",)),
-    (r"promoter|shareholding|holding|institution|fii|dii|bulk deal|block deal|insider", ("own",)),
+    (r"promoter|shareholding|holding|institution|fii|dii|bulk deal|block deal", ("own",)),
+    (r"insider|promoters? (?:buy|sell|bought|sold)|mutual funds?|large holders?", ("insiders", "own")),
+    (r"analysts?|estimates?|consensus|expect|target price|price target", ("expectations",)),
+    (r"futures|options|derivative|open interest|put.?call|f&o", ("derivatives",)),
     (r"technical|chart|trend|rsi|macd|bollinger|moving average|momentum|support|resistance|breakout", ("tech",)),
     (r"peer|compet|rival|versus its|against its|sector|industry", ("peers", "sector")),
     (
         r"management|guidance|said|concall|call|commentary|presentation|annual report|filing|auditor|strategy",
         ("filings",),
     ),
-    (r"catalyst|dividend|results? date|next results|upcoming|target price|analyst", ("ev",)),
+    (r"catalyst|dividend|results? date|next results|upcoming", ("ev",)),
     (r"governance|resign|regulat|penalt|fraud|pledge", ("gov", "own")),
     (r"model|rank|score|factor|parameter", ("model",)),
     (r"liquid|volume|traded|position size", ("liq",)),
@@ -57,7 +60,7 @@ COMPARE = (
     "model.rank_1y",
     "model.rank_3m",
 )
-PRICE_KEYS = ("val.", "model.", "tech.", "liq.")
+PRICE_KEYS = ("val.", "model.", "tech.", "derivatives.", "liq.")
 
 
 def focus(question: str) -> tuple[str, ...]:

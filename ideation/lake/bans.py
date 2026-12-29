@@ -37,6 +37,8 @@ BANS: Final[tuple[Ban, ...]] = (
     _ident("yf_snapshot", "current snapshot"),
     _ident("v_latest_snapshot", "view over current snapshots"),
     _ident("analyst_estimate", "live-only: no history"),
+    _ident("insider_transaction", "vendor list without the date it became known"),
+    _ident("mf_holding", "live-only: fund portfolios collected from 2026 only"),
     _ident("valuation_history", "built on today's restated EPS and adjusted prices"),
     _ident("dq_company_score", "current data-quality snapshot"),
     _ident("dq_daily", "current data-quality bookkeeping"),

@@ -25,9 +25,16 @@ SERIOUS = ("gov.", "qual.beneish", "liq.adv", *AUDIT)
 """Checks that cap the verdict at cautious when they are bad and of the highest weight."""
 
 
+UNSCORED = ("derivatives.", "expectations.few")
+"""Context that is not a judgement: futures positions are untested as a signal, and thin analyst coverage says
+nothing about the company. Counting them would pull every score towards zero."""
+
+
 def scored(k: Check) -> bool:
     """Text read from filings is shown but not scored, except an auditor's warning: about one extracted guidance
     figure in seven is misread."""
+    if k.key.startswith(UNSCORED):
+        return False
     return not k.key.startswith("filings.") or (k.status == "bad" and k.key in AUDIT)
 
 

@@ -2211,3 +2211,17 @@ universe rebuild, holdout untouched. Nothing written outside schema `ideation` a
 - 57 demergers and the same-day Bosch bonus are unadjusted in the model's own prices, hence in features and labels. Fixed for research pages only.
 - The live `portfolio` command applies its 60% turnover cap to the first solve only; replayed books needed 63-95% without it.
 - Two older lake tests were tied to "today" and to the newest snapshot; now date-aware and pinned to the trial snapshot.
+
+## P8 company page: analysts, insiders and holders, futures (branch `p8-money`)
+
+`ideation/agents/positioning.py` adds `expectations`, `insiders` (with named holders and fund portfolios) and
+`derivatives`. The analyst-target line moved from `events` into `expectations`; `yf_snapshot` is no longer read by the
+pages. `insider_transaction` and `mf_holding` are on the backtest ban list.
+
+- Loading for 105 companies: the new queries take 1.0-2.5 s (whole `load_context` 3.0-4.7 s).
+- Data faults handled: `eps_trend` on another basis than the estimate (ratios used only when they match); insider
+  `value` and price in US dollars (valued as shares x NSE close); transfers listed as acquisitions (matched legs,
+  trusts, blocks larger than the market are not counted).
+- Not available in the data: option strikes and prices (so no open-interest strikes or implied move); fund portfolios
+  of one house only (DSP, 33 companies).
+- Futures positions are context only and are left out of the verdict score. None of the new rules is backtested.

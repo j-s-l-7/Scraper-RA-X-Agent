@@ -20,11 +20,12 @@ from ideation.llm.client import LlmClient, LlmError
 from ideation.retrieval import index as ix
 from ideation.retrieval.vectors import Embedder, unit_rows
 
-VERSION = "1"
+VERSION = "2"
 MIN_GROUP, MAX_GROUP = 3, 8
 SUMMARY_CHARS = 700
 REDUNDANT = 0.6
 _SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\u2022])|\n\s*\n|\n(?=[\u2022\-*]\s)")
+_BOILERPLATE = re.compile(r"https?://|www\.|companies act|annual report 20\d\d|independent (?:auditor|practitioner)", re.I)  # noqa: E501
 _FIGURE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _WORD = re.compile(r"[a-z][a-z]{2,}")
 _SCHEMA = {
@@ -62,7 +63,7 @@ def sentences(text: str) -> list[str]:
     out = []
     for piece in _SPLIT.split(text):
         s = " ".join(piece.split())
-        if 40 <= len(s) <= 400 and len(_WORD.findall(s.lower())) >= 6 and sum(c.isdigit() for c in s) < 0.2 * len(s):
+        if 40 <= len(s) <= 400 and len(_WORD.findall(s.lower())) >= 6 and sum(c.isdigit() for c in s) < 0.2 * len(s) and not _BOILERPLATE.search(s):  # noqa: E501
             out.append(s)
     return out
 
@@ -163,6 +164,22 @@ def build(
     return nodes
 
 
+def discussion(passages: Sequence[tuple[int, str, str]]) -> Sequence[tuple[int, str, str]]:
+    """An annual report's management discussion. Most of the rest is statutory text and accounts, which would drown it.
+    The whole report when the section is not found."""
+    from ideation.text.annual import mda_span
+
+    span = mda_span("\n".join(p[2] for p in passages).lower())
+    if span is None:
+        return passages
+    out, at = [], 0
+    for p in passages:
+        if at + len(p[2]) > span[0] and at < span[1]:
+            out.append(p)
+        at += len(p[2]) + 1
+    return out if len(out) >= MIN_GROUP else passages
+
+
 def summarize(store: ix.IndexStore, company_id: int, sha: str, llm: LlmClient | None = None) -> list[Node]:
     """The levels of one indexed document, root last; empty when it is not indexed or has no readable text."""
     path = store.path(company_id)
@@ -171,7 +188,7 @@ def summarize(store: ix.IndexStore, company_id: int, sha: str, llm: LlmClient | 
     model = "+".join(p.model for p in llm.providers) if llm else "extract"
     kind = f"{VERSION}:{model}:{store.embedder.id if store.embedder else 'tfidf'}"
     with closing(ix.connect(path)) as conn:
-        row = conn.execute("select id from doc where sha = ?", (sha,)).fetchone()
+        row = conn.execute("select id, doc_type from doc where sha = ?", (sha,)).fetchone()
         if not row:
             return []
         cached = conn.execute(
@@ -184,6 +201,8 @@ def summarize(store: ix.IndexStore, company_id: int, sha: str, llm: LlmClient | 
         passages = conn.execute(
             "select page, heading, text from chunk where doc_id = ? order by seq", (row[0],)
         ).fetchall()
+        if row[1] == "annual_report":
+            passages = discussion(passages)
         errors: list[str] = []
         nodes = build(passages, store.embedder, llm, errors)
         if errors:  # not kept, so the model is asked again next time (its good replies are cached by the client)

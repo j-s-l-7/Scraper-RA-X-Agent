@@ -59,6 +59,17 @@ class Session:
     last: str = ""
 
 
+DOCUMENTS = {"concall_transcript": "Earnings call", "annual_report": "Annual report", "concall_ppt": "Investor presentation"}
+SUMMARISE = re.compile(r"\bsummar(?:y|ies|i[sz]e[ds]?)\b", re.I)
+WHICH = (("annual_report", re.compile(r"\bannual reports?\b", re.I)), ("concall_ppt", re.compile(r"\bpresentations?\b", re.I)),
+         ("concall_transcript", re.compile(r"\b(?:calls?|concalls?|transcripts?)\b", re.I)))  # fmt: skip
+
+
+def wanted_documents(question: str) -> list[str]:
+    """The filings a question asks to have summarised; empty when it asks something else."""
+    return [k for k, rx in WHICH if rx.search(question)] if SUMMARISE.search(question) else []
+
+
 ASKING = frozenset(
     [
         "a",
@@ -202,6 +213,18 @@ def md_text(x: Any) -> str:
     return "\n\n".join(p for p in x if p)
 
 
+def digest_parts(nodes: list[Any]) -> tuple[Any, list[Any]]:
+    """The summary of the whole document and of its parts, one level down."""
+    root = nodes[-1]
+    return root, [n for n in nodes if n.level == root.level - 1]
+
+
+def digest_md(symbol: str, label: str, nodes: list[Any]) -> str:
+    root, parts = digest_parts(nodes)
+    out = [f"## {symbol}: {label}", "Sentences are taken word for word from the document.", root.text]
+    return "\n\n".join([*out, *(f"**Pages {n.page_from}-{n.page_to}.** {n.text}" for n in parts)])
+
+
 class Engine:
     def __init__(self, settings: Any, *, use_llm: bool = True, today: date | None = None) -> None:
         self.settings = settings
@@ -289,6 +312,11 @@ class Engine:
 
     def search(self, company_id: int, query: str, k: int = 6) -> list[Any]:
         """Passages of the company's filings; the first question about a company builds its index."""
+        self._indexed(company_id)
+        return self._library.search(company_id, query, k=k).hits
+
+    def _indexed(self, company_id: int) -> list[dict[str, Any]]:
+        """The company's catalogue, with its newest filings in the index."""
         from ideation.retrieval.index import reader_for
         from ideation.retrieval.search import Library
 
@@ -299,7 +327,18 @@ class Engine:
                 docs = ses.copy_arrow(Q.AGENT_DOCUMENTS, {"ids": [company_id]}).to_pandas()
             rows = docs.astype(object).where(docs.notna(), None).to_dict("records")
             self._library.ensure(company_id, rows, reader_for(self.settings.documents_root), newest=4)
-        return self._library.search(company_id, query, k=k).hits
+        return rows
+
+    def digest(self, company_id: int, doc_type: str) -> tuple[str, list[Any]]:
+        """``(label, nodes)`` of the newest readable document of a type: its summary in levels, root last."""
+        from ideation.retrieval.index import doc_sha, pick
+        from ideation.retrieval.raptor import summarize
+
+        for d in pick(self._indexed(company_id), [doc_type], 4):
+            if nodes := summarize(self._library, company_id, doc_sha(d)):
+                root = nodes[-1]
+                return f"{DOCUMENTS[doc_type]}, {d['period_label']}, pages {root.page_from}-{root.page_to}", nodes
+        raise LookupError(f"no readable {DOCUMENTS[doc_type].lower()} is on file for this company")
 
     # ── the answer ──────────────────────────────────────────────────────────────────────────────────────────────
     def session(self, sid: str | None) -> tuple[str, Session]:
@@ -405,6 +444,19 @@ class Engine:
             )
             yield {"type": "status", "text": also}
         ids = list(dict.fromkeys(m.company_id for m in found))
+        if wanted := wanted_documents(question):
+            for i in ids[:2]:
+                for kind in wanted:
+                    try:
+                        label, nodes = self.digest(i, kind)
+                    except LookupError as exc:
+                        yield {"type": "text", "text": f"{self.names.symbol[i]}: {exc}."}
+                        continue
+                    yield from self._tool("summarise_filing", f"{self.names.symbol[i]}: {label}")
+                    yield {"type": "text", "text": digest_md(self.names.symbol[i], label, nodes)}
+            yield {"type": "sources", "items": [{"kind": "company", "symbol": self.names.symbol[i], "name": self.names.name[i]} for i in ids[:2]]}
+            s.ids, s.last = ids, question
+            return
         yield {"type": "status", "text": f"Reading {', '.join(self.names.symbol[i] for i in ids)}"}
         ds = self.dossiers(ids, mode)
         for d in ds:

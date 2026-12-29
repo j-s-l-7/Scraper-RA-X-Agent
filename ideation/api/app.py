@@ -333,6 +333,19 @@ def _research(app: FastAPI, st: State) -> None:
         return {"symbol": m.symbol, "hits": [{"text": h.text, "cite": h.quote("").cite(), "date": jsonable(h.doc_date), "heading": h.heading, "matched_by": list(h.matched_by)} for h in hits]}
 
 
+    @app.get("/api/docs-summary")
+    def docs_summary(symbol: str, doc: Literal["concall_transcript", "annual_report", "concall_ppt"] = "concall_transcript") -> Any:
+        from ideation.chat.engine import digest_parts
+
+        m = st.one(symbol)
+        try:
+            label, nodes = st.engine.digest(m.company_id, doc)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from None
+        root, parts = digest_parts(nodes)
+        return {"symbol": m.symbol, "label": label, "text": root.text, "parts": [{"pages": f"Pages {n.page_from}-{n.page_to}", "text": n.text} for n in parts]}
+
+
 def _tools(app: FastAPI, st: State) -> None:
     @app.get("/api/market/status")
     def market_status() -> Any:

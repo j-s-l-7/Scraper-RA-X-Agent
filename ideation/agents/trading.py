@@ -46,7 +46,7 @@ def snapshot(c: Company) -> Section:
     s.add("fy", "Last fiscal year", r["fy_end"], "date", None, PAGE)
     s.add("quarter", "Last reported quarter", r["q_end"], "date", None, PAGE)
     if len(prof):
-        s.add("about", "What it does", prof["about"].iloc[0] or None, "text", None, PAGE)
+        s.add("about", "What it does", re.sub(r"\s*\[\d+\]", "", prof["about"].iloc[0] or "") or None, "text", None, PAGE)
     s.say("{snap.about}")
     s.say(
         "A {snap.size} in {snap.sub_industry}: market value {snap.mcap}, number {snap.rank} by size among "

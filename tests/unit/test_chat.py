@@ -100,6 +100,17 @@ def test_screens() -> None:
     assert screen.run("what is on your mind", t, day) is None
 
 
+def test_wants_reads_directions_and_limits() -> None:
+    def w(q: str) -> list[tuple[str, bool, float | None]]:
+        return [(x.metric, x.low, x.limit) for x in screen.wants(q)]
+
+    assert w("cheap IT companies with high ROCE") == [("pe", True, None), ("roce", False, None)]
+    assert w("companies with ROCE above 20 and P/E below 15.5") == [("roce", False, 20.0), ("pe", True, 15.5)]
+    assert w("stocks with low debt and strong profit growth") == [("de", True, None), ("np_cagr3", False, None)]
+    assert w("market cap over 1 lakh crore") == [("mcap", False, 1e5)]
+    assert w("hello") == []
+
+
 def test_small_helpers() -> None:
     assert capital_in("risk of the top 5 holdings") == 1_000_000
     assert capital_in("risk of a 25 lakh portfolio") == 2_500_000

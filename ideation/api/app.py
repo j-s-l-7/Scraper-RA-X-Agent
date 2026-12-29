@@ -26,7 +26,7 @@ from ideation.agents.facts import jsonable
 from ideation.agents.view import table_view, view
 
 log = logging.getLogger("ideation.api")
-ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000"]
+ORIGINS = [f"http://{h}:{p}" for h in ("localhost", "127.0.0.1") for p in (3000, 3001)]
 HOSTS = re.compile(r"^(?:127\.0\.0\.1|localhost)(?::\d+)?$")
 CHAT_PER_MINUTE, CALLS_PER_MINUTE = 20, 240
 Mode = Literal["deep_research", "business", "summary"]
@@ -241,6 +241,10 @@ def _chat(app: FastAPI, st: State) -> None:
             "sources": [x for e in events if e["type"] == "sources" for x in e["items"]],
             "errors": [e["message"] for e in events if e["type"] == "error"],
         }
+
+    @app.get("/api/route")
+    def route(q: Annotated[str, Query(min_length=1, max_length=2000)], sid: Annotated[str | None, Query(max_length=64)] = None) -> dict[str, str]:
+        return {"desk": st.engine.desk(q, sid)}
 
     @app.post("/api/feedback")
     def feedback(f: Feedback) -> dict[str, Any]:

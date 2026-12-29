@@ -237,7 +237,7 @@ class LlmClient:
         if log.is_file():
             for line in log.read_text(encoding="utf-8").splitlines():
                 r = json.loads(line)
-                if r["at"].startswith(month) and task in ("", r["task"]):
+                if r["at"].startswith(month) and task in ("", r.get("task")):
                     total += r["usd"]
         return total
 

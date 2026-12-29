@@ -263,6 +263,23 @@ class Engine:
         with self.reader.session() as ses:
             return ses.copy_arrow(Q.AGENT_IDEAS).to_pandas()
 
+    def pack(self) -> dict[str, Any] | None:
+        """The newest weekly pack, when it belongs to the prices in use."""
+        import json
+
+        for kind in ("weekly", "weekly_draft"):
+            f = self.settings.data_dir / "reports" / str(self.base.as_of) / kind / "pack.json"
+            if f.is_file():
+                return dict(json.loads(f.read_text(encoding="utf-8")))
+        return None
+
+    def desk(self, question: str, sid: str | None = None) -> str:
+        """Which project's chat should answer: "country" for other countries only, "research" for everything else."""
+        if self.find(question, self.sessions.get(sid or "", Session())) or guard.route(question, False).route in guard.REPLIES:
+            return "research"
+        fixed = any(rx.search(question) for _, rx in ROUTES)
+        return "country" if self.countries_other_than_india(question) and not fixed else "research"
+
     def record(self) -> str:
         from ideation.db.writer import Writer
         from ideation.ledger.report import render, summary
@@ -504,6 +521,10 @@ class Engine:
     def _ideas(self, question: str) -> Iterator[dict[str, Any]]:
         from ideation.agents.facts import Table
 
+        pack = self.pack()
+        if pack:
+            yield from self._week(question, pack)
+            return
         x = self.ideas()
         yield from self._tool(
             "ideas", f"{len(x)} names on the lists of {fmt(x['as_of'].iloc[0]) if len(x) else 'no run'}"
@@ -532,6 +553,22 @@ class Engine:
             "text": "No tested model has passed the promotion test, so this order is a weak tilt. Ask about any name for its full case.",
         }
 
+    def _week(self, question: str, pack: dict[str, Any]) -> Iterator[dict[str, Any]]:
+        from ideation.agents.facts import Table
+
+        ds = pack["decisions"]
+        yield from self._tool("weekly_pack", f"{len(ds)} decisions as of {pack['as_of']}" + (" (draft)" if pack["draft"] else ""))
+        short = bool(re.search(r"tactical|short[- ]term|3 ?m|three months?|quarter", question, re.I))
+        want = ("AVOID",) if re.search(r"\bavoid|\bsell\b|\bworst\b", question, re.I) else ("NEW", "HOLD", "WATCH")
+        day = date.fromisoformat(pack["as_of"])
+        for h in ("3M", "1Y") if short else ("1Y", "3M"):
+            for action in want:
+                rows = [[d["symbol"], d["name"], d["cells"][3], d["cells"][4], " ".join(d["reasons"])] for d in ds if d["horizon"] == h and d["action"] == action]
+                if rows:
+                    title = f"{ {'NEW': 'New', 'HOLD': 'Kept', 'WATCH': 'Watched', 'AVOID': 'Avoid'}[action] }, {'one year' if h == '1Y' else 'three months'}"
+                    yield {"type": "text", "text": table_md(Table("week", title, ["Symbol", "Company", "Industry group", "Evidence", "Why"], rows, ["text"] * 5, day, "weekly pack"))}
+        yield {"type": "text", "text": pack["model_note"] + " Ask about any name for its full case."}
+
     def _risk(self, question: str) -> Iterator[dict[str, Any]]:
         capital = capital_in(question)
         d = self.risk(capital)
@@ -551,7 +588,7 @@ class Engine:
 
     def _tax(self, question: str) -> Iterator[dict[str, Any]]:
         yield {"type": "text", "text": "Tax on listed shares depends on each purchase: its date, cost and quantity. Use the tax calculator "
-               "(`ideation tax lots.json`, or the Tax page), which applies the current rates, the yearly exemption, the 2018 "
+               "(`ideation tax lots.json`, or the Portfolio page of the viewer), which applies the current rates, the yearly exemption, the 2018 "
                "cost rule and set-off of losses."}  # fmt: skip
 
     def dossier_md(self, symbol: str, mode: str = "deep_research") -> str:

@@ -46,7 +46,9 @@ def render_portfolio(book: dict[str, Any], meta: dict[str, Any], sens: pd.DataFr
            f"{book['cap_eff']:.1%} (profile cap {meta['profile_cap']:.0%}, raised for small capital).",
            f"- **{book['diversification']}**."]  # fmt: skip
     if meta.get("tactical_sleeve"):
-        out.append(f"- Tactical sleeve ({meta['tactical_sleeve']:.0%} in the profile) is NOT allocated: this release builds the 1Y core only.")
+        out.append(
+            f"- Tactical sleeve ({meta['tactical_sleeve']:.0%} in the profile) is NOT allocated: this release builds the 1Y core only."
+        )
     out += [f"- **Sector warning:** {w}." for w in book["sector_warnings"]]
     out += [f"- Note: {n}." for n in book["notes"]]
     if sens is not None and len(sens):
@@ -54,22 +56,43 @@ def render_portfolio(book: dict[str, Any], meta: dict[str, Any], sens: pd.DataFr
         s["mean_view_weight"] = s["mean_view_weight"].map(lambda x: f"{x:.1%}")
         s["max_abs_mu_shift"] = s["max_abs_mu_shift"].map(lambda x: f"{x:.2%}")
         s["L1_vs_no_views"] = s["L1_vs_no_views"].map(lambda x: f"{x:.2f}")
-        out += ["", "## How much do the views matter? (Omega / RF-penalty sensitivity, continuous weights)", "", md_table(s), "",
-                "`L1_vs_no_views` is the L1 distance to the portfolio with Q = pi (no views at all). Small values mean the "
-                "portfolio is the CAPM prior plus risk-aware stock selection, not a signal bet."]
-    out += ["", "## Method", "",
-            "pi = Rf + beta (E[Rm] - Rf) (annual total return); Q = pi + alpha with alpha = IC_neutral x sigma x Phi^-1(neutral rank) (annual, centred); "
-            "mu_BL by the Woodbury form; weights from a cvxpy (Clarabel) mean-variance problem with beta and vol neutrality constraints; top-K by weight, "
-            "re-solved, then integer shares by MILP (HiGHS) under the retail cost model in `config/costs.yaml` (defaults to verify with your broker).",
-            "", f"Run {meta['run_id']}; predict run {meta['predict_run']}; snapshot {meta['snap_id']}."]
+        out += [
+            "",
+            "## How much do the views matter? (Omega / RF-penalty sensitivity, continuous weights)",
+            "",
+            md_table(s),
+            "",
+            "`L1_vs_no_views` is the L1 distance to the portfolio with Q = pi (no views at all). Small values mean the "
+            "portfolio is the CAPM prior plus risk-aware stock selection, not a signal bet.",
+        ]
+    out += [
+        "",
+        "## Method",
+        "",
+        "pi = Rf + beta (E[Rm] - Rf) (annual total return); Q = pi + alpha with alpha = IC_neutral x sigma x Phi^-1(neutral rank) (annual, centred); "
+        "mu_BL by the Woodbury form; weights from a cvxpy (Clarabel) mean-variance problem with beta and vol neutrality constraints; top-K by weight, "
+        "re-solved, then integer shares by MILP (HiGHS) under the retail cost model in `config/costs.yaml` (defaults to verify with your broker).",
+        "",
+        f"Run {meta['run_id']}; predict run {meta['predict_run']}; snapshot {meta['snap_id']}.",
+    ]
     return "\n".join(out) + "\n"
 
 
 def render_pick(res: dict[str, Any], meta: dict[str, Any]) -> str:
     cap = meta["capital"]
-    out = [f"# Single-stock pick: {inr(cap)}, horizon 1Y, as of {meta['as_of']}", "", f"> {UNPROMOTED}", "", f"> {res['concentration_warning']}", ""]
+    out = [
+        f"# Single-stock pick: {inr(cap)}, horizon 1Y, as of {meta['as_of']}",
+        "",
+        f"> {UNPROMOTED}",
+        "",
+        f"> {res['concentration_warning']}",
+        "",
+    ]
     if not res["rows"]:
-        out += ["No eligible stock at this capital (conviction >= Medium, not OOD, no risk flags, ADV20 >= Rs 2 cr, 1 share affordable).", ""]
+        out += [
+            "No eligible stock at this capital (conviction >= Medium, not OOD, no risk flags, ADV20 >= Rs 2 cr, 1 share affordable).",
+            "",
+        ]
     for i, r in enumerate(res["rows"]):
         title = "Pick" if i == 0 else f"Runner-up {i}"
         fixed = " (the fixed DP charge dominates at this size)" if cap <= 2000 else ""
@@ -81,14 +104,24 @@ def render_pick(res: dict[str, Any], meta: dict[str, Any]) -> str:
                 f"- Expected band (excess vs universe median over 1Y, 80%): {r['lo']:.0%} to {r['hi']:.0%}; decile hit rate (history) {r['hit_rate']}.",
                 f"- Key risk: {r['risk']}", f"- Invalidation: {r['invalidation']}", ""]  # fmt: skip
     if res.get("diag") is not None and len(res["diag"]):
-        out += ["## Diagnostic: BL ranking vs the signal alone", "",
-                "With views this small, (mu_BL - Rf)/sigma mostly tracks each stock's beta and volatility (the prior), not the signal. alpha/sigma "
-                "is the signal-only ranking:", "", md_table(res["diag"]), ""]
+        out += [
+            "## Diagnostic: BL ranking vs the signal alone",
+            "",
+            "With views this small, (mu_BL - Rf)/sigma mostly tracks each stock's beta and volatility (the prior), not the signal. alpha/sigma "
+            "is the signal-only ranking:",
+            "",
+            md_table(res["diag"]),
+            "",
+        ]
     if res.get("etf"):
         e = res["etf"]
-        out += ["## Diversified alternative (informational)", "",
-                f"{e['symbol']}: {int(e['shares'])} unit(s) at Rs {e['price']:,.2f} = {inr(e['amount'])}, round-trip cost about {e['round_trip_pct']:.2%}; "
-                f"ADV20 Rs {e['adv20_cr']:.0f} cr. Chosen by {e['basis']}.", ""]
+        out += [
+            "## Diversified alternative (informational)",
+            "",
+            f"{e['symbol']}: {int(e['shares'])} unit(s) at Rs {e['price']:,.2f} = {inr(e['amount'])}, round-trip cost about {e['round_trip_pct']:.2%}; "
+            f"ADV20 Rs {e['adv20_cr']:.0f} cr. Chosen by {e['basis']}.",
+            "",
+        ]
     if res.get("backtest"):
         b = res["backtest"]
         out += ["## Backtested risk of a single pick", "",
@@ -96,5 +129,7 @@ def render_pick(res: dict[str, Any], meta: dict[str, Any]) -> str:
                 f"1Y outcomes: median {b['median']:.1%}, P10 {b['p10']:.1%}, P90 {b['p90']:.1%}, P(loss) {b['p_loss']:.0%}, P(< -20%) {b['p_lt_m20']:.0%}. "
                 f"Random-eligible-stock null (pooled draws): median {b['null_median']:.1%}, P10 {b['null_p10']:.1%}, P90 {b['null_p90']:.1%}, "
                 f"P(loss) {b['null_p_loss']:.0%}, P(< -20%) {b['null_p_lt_m20']:.0%}.", ""]  # fmt: skip
-    out.append(f"Run {meta['run_id']}; predict run {meta['predict_run']}; snapshot {meta['snap_id']}. Costs from `config/costs.yaml` (verify with your broker).")
+    out.append(
+        f"Run {meta['run_id']}; predict run {meta['predict_run']}; snapshot {meta['snap_id']}. Costs from `config/costs.yaml` (verify with your broker)."
+    )
     return "\n".join(out) + "\n"

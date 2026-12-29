@@ -33,8 +33,17 @@ def run_null(lr: LabRun, k: int = 30, log: Callable[[str], None] = print) -> dic
                 ic = ic[[a.month == 6 for a in ic.index]]
             out[d].append(float(ic.mean()))
         log(f"null seed {seed}")
-    res = {d: {"mean": float(np.mean(v)), "sd": float(np.std(v, ddof=1)), "p05": float(np.quantile(v, 0.05)), "p95": float(np.quantile(v, 0.95)),
-               "max_abs": float(np.max(np.abs(v))), "n": len(v)} for d, v in out.items()}
+    res = {
+        d: {
+            "mean": float(np.mean(v)),
+            "sd": float(np.std(v, ddof=1)),
+            "p05": float(np.quantile(v, 0.05)),
+            "p95": float(np.quantile(v, 0.95)),
+            "max_abs": float(np.max(np.abs(v))),
+            "n": len(v),
+        }
+        for d, v in out.items()
+    }
     return res
 
 

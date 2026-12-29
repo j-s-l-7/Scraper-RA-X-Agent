@@ -14,7 +14,9 @@ holdout_app = typer.Typer(no_args_is_help=True, help="Holdout seal (irreversible
 @report_app.command("research")
 def research_cmd(
     family: Annotated[list[str], typer.Option("--family", help="Repeat: 1Y-june, tactical-3M.")] = None,  # type: ignore[assignment]
-    holdout: Annotated[bool, typer.Option("--holdout", help="Report the unsealed holdout (refuses while sealed).")] = False,
+    holdout: Annotated[
+        bool, typer.Option("--holdout", help="Report the unsealed holdout (refuses while sealed).")
+    ] = False,
     as_of: Annotated[str, typer.Option(help="Output folder date (default: today).")] = "",
     snap: Annotated[str, typer.Option()] = "",
 ) -> None:
@@ -28,7 +30,14 @@ def research_cmd(
     settings = _init()
     fams = family or ["1Y-june", "tactical-3M"]
     try:
-        build(settings, fams, snap=snap or None, as_of=as_of or None, log=lambda m: console.print(m), holdout_report=holdout)
+        build(
+            settings,
+            fams,
+            snap=snap or None,
+            as_of=as_of or None,
+            log=lambda m: console.print(m),
+            holdout_report=holdout,
+        )
     except ReportRefused as e:
         console.print(f"[red]refused:[/red] {e}")
         raise typer.Exit(2) from e
@@ -43,7 +52,9 @@ def status_cmd() -> None:
     settings = _init()
     with Writer.from_settings(settings).connect() as conn:
         h = store.holdout_status(conn)
-    typer.echo("unsealed: " + (", ".join(f"{k} at {v['unsealed_at']}" for k, v in h.items()) if h else "none (all sealed)"))
+    typer.echo(
+        "unsealed: " + (", ".join(f"{k} at {v['unsealed_at']}" for k, v in h.items()) if h else "none (all sealed)")
+    )
 
 
 @holdout_app.command("unseal")

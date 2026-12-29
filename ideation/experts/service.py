@@ -37,11 +37,15 @@ class IngestStats:
 def load_cache(conn: Any, keys: list[str]) -> dict[str, list[dict[str, Any]]]:
     if not keys:
         return {}
-    rows = conn.execute("select cache_key, result from ideation.expert_extraction_cache where cache_key = any(%s)", (keys,)).fetchall()
+    rows = conn.execute(
+        "select cache_key, result from ideation.expert_extraction_cache where cache_key = any(%s)", (keys,)
+    ).fetchall()
     return {k: r["items"] for k, r in rows}
 
 
-def store_cache(conn: Any, key: str, post: Post, version: str, model: str, items: list[dict[str, Any]], tin: int, tout: int) -> None:
+def store_cache(
+    conn: Any, key: str, post: Post, version: str, model: str, items: list[dict[str, Any]], tin: int, tout: int
+) -> None:
     conn.execute(
         "insert into ideation.expert_extraction_cache (cache_key, text_hash, prompt_version, model, result, tokens_in, tokens_out)"
         " values (%s, %s, %s, %s, %s, %s, %s) on conflict (cache_key) do nothing",
@@ -49,7 +53,9 @@ def store_cache(conn: Any, key: str, post: Post, version: str, model: str, items
     )
 
 
-def plan(conn: Any, posts: list[Post], cfg: ExpertsConfig, model: str, max_posts: int) -> tuple[list[Post], dict[str, list[dict[str, Any]]], int]:
+def plan(
+    conn: Any, posts: list[Post], cfg: ExpertsConfig, model: str, max_posts: int
+) -> tuple[list[Post], dict[str, list[dict[str, Any]]], int]:
     """(posts still to extract, cache hits by key, media-only count). Most recent ``max_posts`` first-run cap."""
     ex = cfg.extraction
     text_posts = [p for p in posts if not is_media_only(p)]
@@ -70,13 +76,17 @@ def run_extraction(conn: Any, todo: list[Post], cfg: ExpertsConfig, model: str, 
             stats.failed += 1
             stats.errors.append(f"tweet {p.tweet_id}: {exc}")  # never the text
             continue
-        store_cache(conn, cache_key(p.text_hash, ex.prompt_version, model), p, ex.prompt_version, model, items, tin, tout)
+        store_cache(
+            conn, cache_key(p.text_hash, ex.prompt_version, model), p, ex.prompt_version, model, items, tin, tout
+        )
         stats.extracted += 1
         stats.tokens_in += tin
         stats.tokens_out += tout
 
 
-def materialise_calls(conn: Any, posts: list[Post], cfg: ExpertsConfig, model: str, resolver: Resolver, stats: IngestStats) -> None:
+def materialise_calls(
+    conn: Any, posts: list[Post], cfg: ExpertsConfig, model: str, resolver: Resolver, stats: IngestStats
+) -> None:
     """Write ``expert_call`` / ``expert_call_symbol`` for every post whose extraction is cached (idempotent)."""
     ex = cfg.extraction
     keys = {p.tweet_id: cache_key(p.text_hash, ex.prompt_version, model) for p in posts if not is_media_only(p)}
@@ -92,7 +102,11 @@ def materialise_calls(conn: Any, posts: list[Post], cfg: ExpertsConfig, model: s
         conn.execute("delete from ideation.expert_call where tweet_id = %s", (p.tweet_id,))
         for n, it in enumerate(cache[k]):
             cid = f"{p.tweet_id}:{n}"
-            res = resolver.resolve(it["symbols"], it["subject"], it["subject_type"], led.ist_date(p.posted_at)) if it["kind"] == "idea" else []
+            res = (
+                resolver.resolve(it["symbols"], it["subject"], it["subject_type"], led.ist_date(p.posted_at))
+                if it["kind"] == "idea"
+                else []
+            )
             conn.execute(
                 "insert into ideation.expert_call (call_id, tweet_id, author, posted_at, text_hash, kind, subject, subject_type,"
                 " thesis, symbols, direction, horizon, confidence, model, prompt_version)"
@@ -112,7 +126,9 @@ def materialise_calls(conn: Any, posts: list[Post], cfg: ExpertsConfig, model: s
 
 def build_resolver(conn: Any, lake: Any) -> Resolver:
     sm = pd.DataFrame(
-        conn.execute("select symbol, security_id, company_id, valid_from, valid_to from ideation.security_map").fetchall(),
+        conn.execute(
+            "select symbol, security_id, company_id, valid_from, valid_to from ideation.security_map"
+        ).fetchall(),
         columns=["symbol", "security_id", "company_id", "valid_from", "valid_to"],
     )
     rows = lake.fetch(q.COMPANY)
@@ -151,11 +167,19 @@ def update_ledger(conn: Any, lake: Any, cfg: ExpertsConfig) -> dict[str, int]:
         return stats
     since = min(led.ist_date(r[2]) for r in scored)
     syms = sorted({r[4] for r in scored})
-    px = pd.DataFrame(lake.fetch(q.EXPERT_BHAV_CLOSES, {"symbols": syms, "since": since}), columns=["symbol", "date", "close"])
-    fac = pd.DataFrame(lake.fetch(q.EXPERT_ADJ_FACTOR, {"symbols": syms, "since": since}), columns=["symbol", "ex_date", "factor"])
-    bench = pd.DataFrame(lake.fetch(q.EXPERT_BENCH, {"code": cfg.ledger.benchmark_code, "since": since}), columns=["date", "value"])
+    px = pd.DataFrame(
+        lake.fetch(q.EXPERT_BHAV_CLOSES, {"symbols": syms, "since": since}), columns=["symbol", "date", "close"]
+    )
+    fac = pd.DataFrame(
+        lake.fetch(q.EXPERT_ADJ_FACTOR, {"symbols": syms, "since": since}), columns=["symbol", "ex_date", "factor"]
+    )
+    bench = pd.DataFrame(
+        lake.fetch(q.EXPERT_BENCH, {"code": cfg.ledger.benchmark_code, "since": since}), columns=["date", "value"]
+    )
     bser = bench.set_index("date")["value"]
-    cal_rows = conn.execute("select session, bhav_missing from ideation.calendar where session >= %s", (since,)).fetchall()
+    cal_rows = conn.execute(
+        "select session, bhav_missing from ideation.calendar where session >= %s", (since,)
+    ).fetchall()
     cal = pd.DataFrame(cal_rows, columns=["session", "bhav_missing"])
     last = cal["session"].max() if len(cal) else since
     extra = sorted(d for d in bser.index if d > last)

@@ -59,7 +59,9 @@ def wide_p(members: dict[str, pd.DataFrame]) -> pd.DataFrame:
     return w.sort_index()
 
 
-def _set_row(name: str, anchor: pd.Timestamp, idx: pd.Index, g: pd.DataFrame, med: float, n500: float, ew: float) -> dict:
+def _set_row(
+    name: str, anchor: pd.Timestamp, idx: pd.Index, g: pd.DataFrame, med: float, n500: float, ew: float
+) -> dict:
     x = g.loc[g.index.intersection(idx)] if len(idx) else g.iloc[0:0]
     r = x["ret_total"]
     return {
@@ -213,6 +215,8 @@ def _paired(pa: pd.DataFrame, best: str, mean_block: float, n_boot: int, seed: i
         d = pv[[a, b]].dropna()
         if len(d) < 3:
             continue
-        r = paired_delta(d[a].to_numpy(), d[b].to_numpy(), method=method, mean_block=mean_block, n_boot=n_boot, seed=seed)
+        r = paired_delta(
+            d[a].to_numpy(), d[b].to_numpy(), method=method, mean_block=mean_block, n_boot=n_boot, seed=seed
+        )
         rows.append({"a": a, "b": b, "n": r.n, "delta": r.mean_delta, "ci90": r.ci90, "ci95": r.ci95, "p_gt0": r.p_gt0})
     return pd.DataFrame(rows)

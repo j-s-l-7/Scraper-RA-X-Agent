@@ -107,4 +107,6 @@ def allocate(
         j = int(np.argmax(shares * price))
         shares[j] -= 1
     amt, bc = _spend(shares, price, c)
-    return Allocation(shares, shares * price, bc, amt + bc, capital - amt - bc, "optimal" if res.success else str(res.message))
+    return Allocation(
+        shares, shares * price, bc, amt + bc, capital - amt - bc, "optimal" if res.success else str(res.message)
+    )

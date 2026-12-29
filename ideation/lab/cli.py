@@ -41,7 +41,12 @@ def run_cmd(
     from ideation.lab.run import LabRun
 
     st = get_settings()
-    snap_id = snap or sorted(p.name for p in (st.data_dir / "outputs").iterdir() if (p / "features_fundamental.parquet").exists())[-1]
+    snap_id = (
+        snap
+        or sorted(p.name for p in (st.data_dir / "outputs").iterdir() if (p / "features_fundamental.parquet").exists())[
+            -1
+        ]
+    )
     lr = LabRun(st.data_dir, snap_id, log=lambda m: console.print(m, highlight=False))
     with threadpool_limits(4):
         lr.run_all(only={t for t in only.split(",") if t} or None)
@@ -55,5 +60,10 @@ def report_cmd(snap: Annotated[str, typer.Option()] = "") -> None:
     from ideation.lab.report import write_all
 
     st = get_settings()
-    snap_id = snap or sorted(p.name for p in (st.data_dir / "outputs").iterdir() if (p / "features_fundamental.parquet").exists())[-1]
+    snap_id = (
+        snap
+        or sorted(p.name for p in (st.data_dir / "outputs").iterdir() if (p / "features_fundamental.parquet").exists())[
+            -1
+        ]
+    )
     console.print(write_all(st.data_dir, snap_id, log=lambda m: console.print(m, highlight=False)))

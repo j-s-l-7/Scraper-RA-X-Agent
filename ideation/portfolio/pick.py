@@ -38,7 +38,9 @@ def eligible(fr: pd.DataFrame, capital: float, pick_cfg: dict[str, Any], c: dict
     return (conv >= need) & (~fr["ood"].astype(bool)) & no_flags & (fr["adv20_cr"] >= pick_cfg["min_adv20_cr"]) & one
 
 
-def rank_pick(fr: pd.DataFrame, inp: BLInputs, capital: float, cfg: dict[str, Any], c: dict[str, Any], rf: float) -> pd.DataFrame:
+def rank_pick(
+    fr: pd.DataFrame, inp: BLInputs, capital: float, cfg: dict[str, Any], c: dict[str, Any], rf: float
+) -> pd.DataFrame:
     """Eligible names ranked by ``(mu_BL - Rf) / sigma``; the tie band prefers <= 20% cash residue, then liquidity.
 
     ``alpha/sigma`` is printed beside it: with tiny views the BL ranking mostly reflects beta (prior), not the signal."""
@@ -90,5 +92,9 @@ def etf_alternative(etf: pd.DataFrame, capital: float, pc: dict[str, Any], c: di
     d["er_key"] = d["er"].map(lambda x: float("inf") if x is None else float(x))
     d = d.sort_values(["er_key", "round_trip_pct", "adv20_cr"], ascending=[True, True, False])
     best = d.iloc[0].drop("er_key").to_dict()
-    best["basis"] = "expense ratio (user config)" if best["er"] is not None else "lowest round-trip cost at this capital, then ADV (expense ratios are not in the lake)"
+    best["basis"] = (
+        "expense ratio (user config)"
+        if best["er"] is not None
+        else "lowest round-trip cost at this capital, then ADV (expense ratios are not in the lake)"
+    )
     return best

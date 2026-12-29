@@ -26,9 +26,7 @@ def _fy_quality(p: pd.DataFrame, gap_months: int) -> pd.DataFrame:
     """Per (company, FY) quality columns on the panel ``p`` (sorted by company, pe)."""
     g = p.groupby("company_id", sort=False)
     mi = p["pe"].dt.year * 12 + p["pe"].dt.month
-    link = ((mi - mi.groupby(p["company_id"], sort=False).shift(1)) == gap_months) & (
-        p["basis"] == g["basis"].shift(1)
-    )
+    link = ((mi - mi.groupby(p["company_id"], sort=False).shift(1)) == gap_months) & (p["basis"] == g["basis"].shift(1))
     link = link.fillna(False).astype(bool)
 
     def prev(c: pd.Series) -> pd.Series:
@@ -87,7 +85,11 @@ def build_quality(view: PitView, members: pd.DataFrame, reg: Registry, ids: dict
     feats = [n for n in reg.names(source=SOURCE)]
     for f in feats:
         out[f] = out[f].where(~stale & out["pe"].notna())
-    if out["avail"].max() is not pd.NaT and pd.notna(out["avail"].max()) and out["avail"].max() > pd.Timestamp(view.anchor):
+    if (
+        out["avail"].max() is not pd.NaT
+        and pd.notna(out["avail"].max())
+        and out["avail"].max() > pd.Timestamp(view.anchor)
+    ):
         raise LeakageError(f"quality features: availability {out['avail'].max()} > anchor {view.anchor}")
     out["q_fy_end"] = out["pe"].map(lambda x: None if pd.isna(x) else x.date()).astype(object)
     return out[["security_id", "q_fy_end", *feats]].sort_values("security_id", kind="stable").reset_index(drop=True)

@@ -39,7 +39,7 @@ METRICS: dict[str, Metric] = {
     "ev_ebitda": M("EV/EBITDA, last four quarters", "x", -1, "valuation", False),
     "fcf_yield": M("Free cash flow yield, three-year average", "%", 1, "valuation", False),
     "div_yield": M("Dividend yield", "%", 1, "valuation"),
-    "peg": M("P/E to three-year profit growth", "x", -1, "valuation"),
+    "peg": M("P/E to three-year growth in earnings per share", "x", -1, "valuation"),
     "rev_yoy": M("Revenue growth, latest quarter", "%+", 1, "growth"),
     "ebitda_yoy": M("EBITDA growth, latest quarter", "%+", 1, "growth", False),
     "np_yoy": M("Profit growth, latest quarter", "%+", 1, "growth"),
@@ -49,6 +49,8 @@ METRICS: dict[str, Metric] = {
     "rev_cagr5": M("Revenue growth a year, 5 years", "%+", 1, "growth"),
     "np_cagr3": M("Profit growth a year, 3 years", "%+", 1, "growth"),
     "np_cagr5": M("Profit growth a year, 5 years", "%+", 1, "growth"),
+    "eps_cagr3": M("Growth in earnings per share a year, 3 years", "%+", 1, "growth"),
+    "eps_cagr5": M("Growth in earnings per share a year, 5 years", "%+", 1, "growth"),
     "opm_q": M("Operating margin, latest quarter", "%", 1, "profitability", False),
     "opm_q_bp": M("Operating margin change on a year ago", "bp+", 1, "profitability", False),
     "opm_ttm": M("Operating margin, last four quarters", "%", 1, "profitability", False),
@@ -264,6 +266,12 @@ def build_table(
     a.v["opm"] = ratio(a["ebitda"], a["rev"], 100)
     q.v["opm"] = ratio(q["ebitda"], q["rev"], 100)
     zero = np.nan_to_num
+
+    def eps(k: int) -> np.ndarray:
+        """Earnings per share k years back; absent below Rs 1, where rounding swamps growth rates."""
+        x = a.at("eps", k)
+        return np.where(np.abs(x) >= 1, x, np.nan)
+
     ttm = {x: q.total(x, 0, 4) for x in ("rev", "ebitda", "np", "own", "core", "pbt", "int")}
     prev = {x: q.total(x, 4, 4) for x in ("rev", "core")}
     mcap = market_value(snap, prices, ids).to_numpy()
@@ -317,10 +325,11 @@ def build_table(
         "eq_assets": np.where(lender, ratio(net_worth, b["ta"], 100), np.nan),
         **{f"rev_cagr{n}": cagr(a.at("rev", 0), a.at("rev", n), n) for n in (3, 5)},
         **{f"np_cagr{n}": cagr(a.at("core", 0), a.at("core", n), n) for n in (3, 5)},
+        **{f"eps_cagr{n}": cagr(eps(0), eps(n), n) for n in (3, 5)},
         **holdings(own, ids),
         **price_metrics(prices, ids),
     }
-    t["peg"] = np.where(t["np_cagr3"] > 0, ratio(t["pe"], t["np_cagr3"]), np.nan)
+    t["peg"] = np.where(t["eps_cagr3"] > 0, ratio(t["pe"], t["eps_cagr3"]), np.nan)
     df = pd.DataFrame({k: t[k] for k in METRICS})
     for k, m in METRICS.items():
         if not m.lenders:

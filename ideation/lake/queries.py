@@ -525,27 +525,11 @@ AGENT_FACTS = NamedQuery(
 
 AGENT_VALUATION = NamedQuery(
     "agent_valuation",
-    """
-    with h as (
-      select company_id, basis, obs_date, pe::float8 as pe, pbv::float8 as pb, ev_multiple::float8 as ev
-      from equity.valuation_history where company_id = any(%(ids)s) and obs_date >= %(since)s
-    ), last as (
-      select company_id, basis, max(obs_date) as obs_date,
-             (array_agg(pe order by obs_date desc) filter (where pe is not null))[1] as pe,
-             (array_agg(pb order by obs_date desc) filter (where pb is not null))[1] as pb,
-             (array_agg(ev order by obs_date desc) filter (where ev is not null))[1] as ev
-      from h group by company_id, basis
-    )
-    select l.company_id, l.basis, l.obs_date, min(h.obs_date) as first_date, l.pe, l.pb, l.ev,
-           percentile_cont(0.5) within group (order by h.pe) as pe_median, count(h.pe) as pe_n,
-           avg((h.pe <= l.pe)::int) filter (where h.pe is not null) as pe_pctile,
-           percentile_cont(0.5) within group (order by h.pb) as pb_median,
-           percentile_cont(0.5) within group (order by h.ev) as ev_median
-    from h join last l using (company_id, basis)
-    group by l.company_id, l.basis, l.obs_date, l.pe, l.pb, l.ev
-    """,
+    "select company_id, basis, obs_date, pe::float8 as pe, pbv::float8 as pb, ev_multiple::float8 as ev"
+    " from equity.valuation_history where company_id = any(%(ids)s) and obs_date >= %(since)s"
+    " order by company_id, basis, obs_date",
     sources=("equity.valuation_history",),
-    doc="Current multiples against the company's own history since a date. Weekly rows; ~20 ms for one company.",
+    doc="Weekly multiples since a date, on both bases (about 260 rows per company and basis for five years).",
 )
 
 AGENT_SHAREHOLDING = NamedQuery(
@@ -667,10 +651,11 @@ AGENT_IDEAS = NamedQuery(
 
 AGENT_MODEL_EVIDENCE = NamedQuery(
     "agent_model_evidence",
-    "select family, config_json->>'id' as trial, n_oos, ic_series from ideation.experiment_trial"
-    " where config_json->>'id' = any(%(trials)s)",
+    "select config_json->>'id' as trial, ic_series::text as ic, (config_json->'counted_tests')::text as years,"
+    " config_json->'counted_oos'->>'start' as lo, config_json->'counted_oos'->>'end' as hi"
+    " from ideation.experiment_trial where config_json->>'id' = any(%(trials)s)",
     sources=("ideation.experiment_trial",),
-    doc="Out-of-sample rank correlations of the shipped trials, per anchor.",
+    doc="Out-of-sample rank correlations of the shipped trials per test date, and which dates count.",
 )
 
 AGENT_MODEL_STATUS = NamedQuery(

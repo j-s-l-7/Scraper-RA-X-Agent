@@ -27,12 +27,16 @@ def trial_index(conn: Any, family: str) -> pd.DataFrame:
         " from ideation.experiment_trial where family = %s order by 2",
         (family,),
     ).fetchall()
-    df = pd.DataFrame(rows, columns=["trial_id", "num", "name", "status", "n_oos", "ic_series", "config_hash", "config"])
+    df = pd.DataFrame(
+        rows, columns=["trial_id", "num", "name", "status", "n_oos", "ic_series", "config_hash", "config"]
+    )
     return df
 
 
 def family_n(conn: Any, family: str) -> int:
-    return int(conn.execute("select count(*) from ideation.experiment_trial where family = %s", (family,)).fetchone()[0])
+    return int(
+        conn.execute("select count(*) from ideation.experiment_trial where family = %s", (family,)).fetchone()[0]
+    )
 
 
 def ic_series(row: pd.Series) -> pd.Series:

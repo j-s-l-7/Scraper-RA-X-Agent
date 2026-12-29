@@ -126,10 +126,17 @@ def ideas_cmd(
                     except llm_mod.LlmUnavailable as exc:
                         console.print(f"[yellow]LLM summary skipped: {exc}[/yellow]")
                     llm_all.update(llm or {})
-                ov_json = {
-                    int(c): {"label": getattr(overlay, "label", ""), "effects": g[["action", "person", "direction", "url"]].to_dict("records")}
-                    for c, g in eff.groupby("company_id")
-                } if len(eff) else {}
+                ov_json = (
+                    {
+                        int(c): {
+                            "label": getattr(overlay, "label", ""),
+                            "effects": g[["action", "person", "direction", "url"]].to_dict("records"),
+                        }
+                        for c, g in eff.groupby("company_id")
+                    }
+                    if len(eff)
+                    else {}
+                )
                 rows = persist.idea_rows(cur, run.run_id, as_of, h, regime, ov_json, llm)
                 persist.write_ideas(conn, rows)
                 model = str(pred["model"].iloc[0]) if len(pred) else "?"

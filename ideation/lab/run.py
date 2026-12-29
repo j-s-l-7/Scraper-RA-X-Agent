@@ -58,7 +58,10 @@ class LabRun:
         checkpoint name, so a changed feature/label/code invalidates the cache (a stale-fit hazard found in the bake-off)."""
         h = hashlib.sha256(CODE_VERSION.encode())
         fr = self.panel.frame
-        for name, frame in (("X", self.master[cols] if cols else self.master), ("L", fr[["anchor", "security_id", "ret_total", "label_end"]])):
+        for name, frame in (
+            ("X", self.master[cols] if cols else self.master),
+            ("L", fr[["anchor", "security_id", "ret_total", "label_end"]]),
+        ):
             h.update(name.encode())
             h.update(pd.util.hash_pandas_object(frame, index=False).to_numpy().tobytes())
         return h.hexdigest()[:12]
@@ -68,7 +71,9 @@ class LabRun:
 
     def learner_scores(self, spec, design: str, force: bool = False) -> pd.DataFrame:
         feats = self.sets[spec.config["features"]]
-        key = hashlib.sha256((self.data_key(E.columns_for(self.master, feats)) + E.cfg_hash12(spec.config)).encode()).hexdigest()[:12]
+        key = hashlib.sha256(
+            (self.data_key(E.columns_for(self.master, feats)) + E.cfg_hash12(spec.config)).encode()
+        ).hexdigest()[:12]
         p = self.path(spec.trial_id, design, key)
         self.keys[(spec.trial_id, design)] = key
         if p.exists() and not force:
@@ -108,7 +113,9 @@ class LabRun:
                 for d in designs:
                     members = [res[m][d] for m in s.config["members"]]
                     sc = E.rank_average(members)
-                    ek = hashlib.sha256("".join(self.keys[(m, d)] for m in s.config["members"]).encode()).hexdigest()[:12]
+                    ek = hashlib.sha256("".join(self.keys[(m, d)] for m in s.config["members"]).encode()).hexdigest()[
+                        :12
+                    ]
                     self.keys[(s.trial_id, d)] = ek
                     sc.to_parquet(self.path(s.trial_id, d, ek), index=False)
                     res.setdefault(s.trial_id, {})[d] = sc

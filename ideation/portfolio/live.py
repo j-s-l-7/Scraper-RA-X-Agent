@@ -14,7 +14,9 @@ NEEDED = ["company_id", "symbol", "p", "c_conf", "lo", "hi", "ood", "security_id
           "last_close", "series", "feat_complete_share", "beta", "vol", "neutral_p_bvls", "flags"]  # fmt: skip
 
 
-def candidates(pred: pd.DataFrame, cfg: dict[str, Any], ideas_cfg: dict[str, Any], *, ideas_longs: list[int] | None = None) -> pd.DataFrame:
+def candidates(
+    pred: pd.DataFrame, cfg: dict[str, Any], ideas_cfg: dict[str, Any], *, ideas_longs: list[int] | None = None
+) -> pd.DataFrame:
     """Candidate frame indexed by company_id. OOD names never enter (size 0). Selection is by the NEUTRAL rank (top N) united with
     the 1Y long ideas (which were ranked by the raw score), because selecting only by raw score would bring the low-beta tilt back."""
     o = cfg["optimiser"]
@@ -30,7 +32,9 @@ def candidates(pred: pd.DataFrame, cfg: dict[str, Any], ideas_cfg: dict[str, Any
     )
     d = d[ok]
     top = d.sort_values("neutral_p_bvls", ascending=False).head(o["candidates_neutral_top"])
-    keep = set(top["company_id"]) | (set(ideas_longs or []) & set(d["company_id"]) if o["candidates_idea_longs"] else set())
+    keep = set(top["company_id"]) | (
+        set(ideas_longs or []) & set(d["company_id"]) if o["candidates_idea_longs"] else set()
+    )
     d = d[d["company_id"].isin(keep)].drop_duplicates("company_id")
     z80 = cfg["bl"]["conformal_z80"]
     out = pd.DataFrame({
@@ -46,7 +50,11 @@ def log_returns(view: Any, sessions: int, security_ids: list[int]) -> pd.DataFra
     """Daily log returns of the split/bonus/dividend-adjusted close, sessions x security_id (PIT view)."""
     px = view.prices_adj(sessions + 5)[["security_id", "date", "close_adj"]]
     px = px[px["security_id"].isin(security_ids)]
-    w = px.pivot_table(index="date", columns="security_id", values="close_adj", aggfunc="last").sort_index().tail(sessions + 1)
+    w = (
+        px.pivot_table(index="date", columns="security_id", values="close_adj", aggfunc="last")
+        .sort_index()
+        .tail(sessions + 1)
+    )
     return np.log(w).diff().iloc[1:]
 
 
@@ -77,7 +85,9 @@ def etf_quotes(view: Any, symbols: list[str]) -> pd.DataFrame:
         return pd.DataFrame(columns=["symbol", "price", "adv20_cr"])
     last = raw.sort_values("date").groupby("symbol").tail(1).set_index("symbol")["close"]
     adv = raw.groupby("symbol")["turnover_lacs"].sum() / raw["date"].nunique() / 100.0
-    return pd.DataFrame({"symbol": last.index, "price": last.to_numpy(float), "adv20_cr": adv.reindex(last.index).to_numpy(float)})
+    return pd.DataFrame(
+        {"symbol": last.index, "price": last.to_numpy(float), "adv20_cr": adv.reindex(last.index).to_numpy(float)}
+    )
 
 
 def latest_ideas_1y(conn: Any) -> pd.DataFrame:

@@ -189,7 +189,9 @@ def bench_ic_1y(ctx: Ctx, specs: list[Any]) -> dict[str, pd.Series]:
         d = m.meta[["anchor", "security_id", "labelled", "ret_total"]].copy()
         d["score"], d["label"] = score.to_numpy(), m.y.to_numpy()
         d = d[d["anchor"].isin(counted)]
-        out[name] = pd.Series({a: rank_ic(g.loc[g["labelled"], "score"], g.loc[g["labelled"], "label"]) for a, g in d.groupby("anchor")})
+        out[name] = pd.Series(
+            {a: rank_ic(g.loc[g["labelled"], "score"], g.loc[g["labelled"], "label"]) for a, g in d.groupby("anchor")}
+        )
     return out
 
 
@@ -232,16 +234,27 @@ def model_tables(ctx: Ctx, family: str, name: str, tid: int) -> tuple[str, pd.Se
     td.stats = {"buckets": M.bucket_by_anchor(o), "counted": counted, "nested": nested, "pooled": pooled, "per_anchor": pa,
                 "mono": M.monotonicity_rows(o, counted)}  # fmt: skip
     unit = cfgf["unit"]
-    out = [f"#### {name}: R-A nested (decision grade; the first counted anchor has no history; denominator = {len(counted)} counted {unit} anchors)", "",
-           RP.md(RP.table_ra(td, "nested")), "",
-           "R-A pooled-all-OOS (descriptive: uses later years)", "", RP.md(RP.table_ra(td, "pooled")), ""]
+    out = [
+        f"#### {name}: R-A nested (decision grade; the first counted anchor has no history; denominator = {len(counted)} counted {unit} anchors)",
+        "",
+        RP.md(RP.table_ra(td, "nested")),
+        "",
+        "R-A pooled-all-OOS (descriptive: uses later years)",
+        "",
+        RP.md(RP.table_ra(td, "pooled")),
+        "",
+    ]
     pa2 = pa.copy()
     if family != "1Y-june":
         pa2 = pa2[pa2.index.year >= 2014]
         out += ["R-B (IC by anchor) is summarised per calendar year for the monthly family:", ""]
         yr = pa2.groupby(pa2.index.year).agg(IC=("ic", "mean"), n_anchors=("ic", "size"), spread=("spread_d10_d1", "mean"),
                                              net=("spread_q5_q1_cost_adj", "mean"))  # fmt: skip
-        yr["IC"], yr["spread"], yr["net"] = yr["IC"].map(f), yr["spread"].map(lambda x: pc(x)), yr["net"].map(lambda x: pc(x))
+        yr["IC"], yr["spread"], yr["net"] = (
+            yr["IC"].map(f),
+            yr["spread"].map(lambda x: pc(x)),
+            yr["net"].map(lambda x: pc(x)),
+        )
         out += [RP.md(yr.reset_index().rename(columns={"index": "year"})), ""]
     else:
         out += ["R-B IC by anchor", "", RP.md(RP.table_rb(td)), ""]
@@ -257,7 +270,9 @@ def _rc_summary(td: RP.TD) -> str:
                                 "P1<P5<D1<D2 in": f"{int(m['bottom_order'].sum())} of {n}"}]))  # fmt: skip
 
 
-def q2_table(tix: pd.DataFrame, family: str, baseline: str, rf: str, extra: dict[str, pd.Series]) -> tuple[str, dict[str, pd.Series]]:
+def q2_table(
+    tix: pd.DataFrame, family: str, baseline: str, rf: str, extra: dict[str, pd.Series]
+) -> tuple[str, dict[str, pd.Series]]:
     series = {r["name"]: trial_ic(r, family) for _, r in tix.iterrows() if r["status"] == "ok"}
     base, rfs = series[baseline], series[rf]
     rows = []
@@ -288,19 +303,41 @@ def q2_table(tix: pd.DataFrame, family: str, baseline: str, rf: str, extra: dict
 
 
 # ── Q3 : consensus ──────────────────────────────────────────────────────────────────────────────────────────────────
-def consensus_section(ctx: Ctx, family: str, tix: pd.DataFrame, members: list[str], headline: list[Est]) -> tuple[str, CS.ConsensusResult]:
+def consensus_section(
+    ctx: Ctx, family: str, tix: pd.DataFrame, members: list[str], headline: list[Est]
+) -> tuple[str, CS.ConsensusResult]:
     cfgf = CFG[family]
     ids = dict(zip(tix["name"], tix["trial_id"], strict=True))
     mem = {m: ctx.oos(int(ids[m]), family)[["anchor", "security_id", "p"]] for m in members}
     anchors = sorted(next(iter(mem.values()))["anchor"].unique())
-    lab = ctx.labels(family, anchors)[["anchor", "security_id", "ret_total", "excess_univ_med", "excess_n500_pr", "excess_univ_cw"]]
+    lab = ctx.labels(family, anchors)[
+        ["anchor", "security_id", "ret_total", "excess_univ_med", "excess_n500_pr", "excess_univ_cw"]
+    ]
     res = CS.evaluate(mem, lab, mean_block=cfgf["block"], n_boot=N_BOOT)
     s = res.sets.set_index("set")
-    out = [f"Members M = {len(members)}: {', '.join(members)}. Naive baselines (momentum, low-vol, value-only etc.) are excluded: they are the comparison, not voters. "
-           f"Anchors evaluated: {res.n_anchors}. Best single model fixed a priori as the member with the highest mean IC over these anchors: **{res.best_single}** "
-           f"(a hindsight pick that favours the single model, so the comparison is conservative for the consensus). CIs: {res.method}.", ""]
-    show = s[["anchors", "mean n", "ex_med", "ex_med_ci90", "ex_med_ci95", "ex_n500", "ex_n500_ci90", "ex_ew", "hit", "beat_n500", "beat_ew",
-              "anchors_ex_med_gt0", "anchors_ex_n500_gt0"]].reset_index()
+    out = [
+        f"Members M = {len(members)}: {', '.join(members)}. Naive baselines (momentum, low-vol, value-only etc.) are excluded: they are the comparison, not voters. "
+        f"Anchors evaluated: {res.n_anchors}. Best single model fixed a priori as the member with the highest mean IC over these anchors: **{res.best_single}** "
+        f"(a hindsight pick that favours the single model, so the comparison is conservative for the consensus). CIs: {res.method}.",
+        "",
+    ]
+    show = s[
+        [
+            "anchors",
+            "mean n",
+            "ex_med",
+            "ex_med_ci90",
+            "ex_med_ci95",
+            "ex_n500",
+            "ex_n500_ci90",
+            "ex_ew",
+            "hit",
+            "beat_n500",
+            "beat_ew",
+            "anchors_ex_med_gt0",
+            "anchors_ex_n500_gt0",
+        ]
+    ].reset_index()
     tab = pd.DataFrame({"set": show["set"], "anchors": show["anchors"], "mean n": show["mean n"].map(lambda x: f"{x:.1f}"),
                         "excess vs univ median": show["ex_med"].map(lambda x: pc(x)), "CI90": show["ex_med_ci90"].map(lambda t: ci(t, True)),
                         "CI95": show["ex_med_ci95"].map(lambda t: ci(t, True)), "excess vs N500 PR": show["ex_n500"].map(lambda x: pc(x)),
@@ -313,39 +350,72 @@ def consensus_section(ctx: Ctx, family: str, tix: pd.DataFrame, members: list[st
     out += [RP.md(pd.DataFrame({"a": pr["a"], "b": pr["b"], "n": pr["n"], "delta": pr["delta"].map(pc), "CI90": pr["ci90"].map(lambda t: ci(t, True)),
                                 "CI95": pr["ci95"].map(lambda t: ci(t, True)), "P(delta>0)": pr["p_gt0"].map(lambda x: f(x, 2))})), ""]  # fmt: skip
     ag = res.agreement
-    out += [f"Agreement across the {len(members)} members, averaged over anchors: mean pairwise Spearman {f(ag['mean_pairwise_spearman'])}, Kendall W {f(ag['kendall_w_mean'])} "
-            f"(range {f(ag['kendall_w_min'])} to {f(ag['kendall_w_max'])}), mean pairwise Jaccard of the D10 sets {f(ag['mean_pairwise_jaccard_d10'])}. "
-            f"votes-IC (Spearman of votes with return) mean {f(res.votes_ic.mean())} over {len(res.votes_ic)} anchors. "
-            f"C_unan was marked too few (< {CS.MIN_UNAN} names) at {len(res.too_few_unan)} of {res.n_anchors} anchors and is averaged over the rest only.", ""]
+    out += [
+        f"Agreement across the {len(members)} members, averaged over anchors: mean pairwise Spearman {f(ag['mean_pairwise_spearman'])}, Kendall W {f(ag['kendall_w_mean'])} "
+        f"(range {f(ag['kendall_w_min'])} to {f(ag['kendall_w_max'])}), mean pairwise Jaccard of the D10 sets {f(ag['mean_pairwise_jaccard_d10'])}. "
+        f"votes-IC (Spearman of votes with return) mean {f(res.votes_ic.mean())} over {len(res.votes_ic)} anchors. "
+        f"C_unan was marked too few (< {CS.MIN_UNAN} names) at {len(res.too_few_unan)} of {res.n_anchors} anchors and is averaged over the rest only.",
+        "",
+    ]
     cm = res.paired
     if len(cm):
         r0 = cm[(cm["a"] == "C_maj") & cm["b"].str.startswith("best single")].iloc[0]
         r1 = cm[(cm["a"] == "C_maj") & (cm["b"] == "ENS_RANKAVG top-|C_maj|")].iloc[0]
         cmaj = s.loc["C_maj"]
         unit = "5" if family == "1Y-june" else str(res.n_anchors)
-        out += [f"**Answer.** Consensus (>= 6/{len(members)}) top-decile names beat the Nifty 500 PR in {int(cmaj['anchors_ex_n500_gt0'])} of {unit} {cfgf['unit']}s "
-                f"(and the universe median in {int(cmaj['anchors_ex_med_gt0'])}); mean excess vs the universe median {pc(cmaj['ex_med'])} [90% CI {ci(cmaj['ex_med_ci90'], True)[1:-1]}]; "
-                f"vs the size-matched best single model ({res.best_single}): delta = {pc(r0['delta'])} [CI90 {ci(r0['ci90'], True)[1:-1]}], P(delta>0) = {f(r0['p_gt0'], 2)}; "
-                f"vs the size-matched rank-average ensemble: delta = {pc(r1['delta'])} [CI90 {ci(r1['ci90'], True)[1:-1]}], P(delta>0) = {f(r1['p_gt0'], 2)}.", ""]
+        out += [
+            f"**Answer.** Consensus (>= 6/{len(members)}) top-decile names beat the Nifty 500 PR in {int(cmaj['anchors_ex_n500_gt0'])} of {unit} {cfgf['unit']}s "
+            f"(and the universe median in {int(cmaj['anchors_ex_med_gt0'])}); mean excess vs the universe median {pc(cmaj['ex_med'])} [90% CI {ci(cmaj['ex_med_ci90'], True)[1:-1]}]; "
+            f"vs the size-matched best single model ({res.best_single}): delta = {pc(r0['delta'])} [CI90 {ci(r0['ci90'], True)[1:-1]}], P(delta>0) = {f(r0['p_gt0'], 2)}; "
+            f"vs the size-matched rank-average ensemble: delta = {pc(r1['delta'])} [CI90 {ci(r1['ci90'], True)[1:-1]}], P(delta>0) = {f(r1['p_gt0'], 2)}.",
+            "",
+        ]
         rr = cm[(cm["a"] == "C_maj") & (cm["b"] == "random |C_maj| draw (expected)")]
         if len(rr):
             r2 = rr.iloc[0]
-            out += [f"Reading the excess columns: a mean return minus the universe MEDIAN is positive for any random set in a right-skewed cross-section, so the fair yardstick is the same-size random draw: "
-                    f"C_maj minus a random same-size set = {pc(r2['delta'])} [CI90 {ci(r2['ci90'], True)[1:-1]}], P(delta>0) = {f(r2['p_gt0'], 2)} -> {verdict({'ci90': r2['ci90']})}.", ""]
-        headline.append(Est(f"{family}: C_maj minus size-matched best single model (excess)", float(r0["delta"]), r0["ci90"][0], r0["ci90"][1], 90, int(r0["n"])))
-        headline.append(Est(f"{family}: C_maj mean excess vs universe median", float(cmaj["ex_med"]), cmaj["ex_med_ci90"][0], cmaj["ex_med_ci90"][1], 90, int(cmaj["anchors"])))
+            out += [
+                f"Reading the excess columns: a mean return minus the universe MEDIAN is positive for any random set in a right-skewed cross-section, so the fair yardstick is the same-size random draw: "
+                f"C_maj minus a random same-size set = {pc(r2['delta'])} [CI90 {ci(r2['ci90'], True)[1:-1]}], P(delta>0) = {f(r2['p_gt0'], 2)} -> {verdict({'ci90': r2['ci90']})}.",
+                "",
+            ]
+        headline.append(
+            Est(
+                f"{family}: C_maj minus size-matched best single model (excess)",
+                float(r0["delta"]),
+                r0["ci90"][0],
+                r0["ci90"][1],
+                90,
+                int(r0["n"]),
+            )
+        )
+        headline.append(
+            Est(
+                f"{family}: C_maj mean excess vs universe median",
+                float(cmaj["ex_med"]),
+                cmaj["ex_med_ci90"][0],
+                cmaj["ex_med_ci90"][1],
+                90,
+                int(cmaj["anchors"]),
+            )
+        )
     return "\n".join(out), res
 
 
 # ── Q4 : outcomes ───────────────────────────────────────────────────────────────────────────────────────────────────
-def outcome_section(ctx: Ctx, family: str, models: dict[str, pd.DataFrame], cres: CS.ConsensusResult, members: dict[str, pd.DataFrame]) -> str:
+def outcome_section(
+    ctx: Ctx, family: str, models: dict[str, pd.DataFrame], cres: CS.ConsensusResult, members: dict[str, pd.DataFrame]
+) -> str:
     h = CFG[family]["h"]
     P = CS.wide_p(members)
     nvotes = P.apply(lambda c: decile(c) == 10).sum(axis=1).rename("votes")
     mcap = ctx.uni.set_index(["anchor", "security_id"])["mcap_pit_cr"]
     out = []
     kinds = [("analyst", h, ["out_beat", "out_surp"])]
-    kinds.append(("fundamental", "1Y", ["out_fs_sales", "out_fs_pat", "out_accel"]) if family == "1Y-june" else ("fundamental_q", "3M", ["out_fs_sales"]))
+    kinds.append(
+        ("fundamental", "1Y", ["out_fs_sales", "out_fs_pat", "out_accel"])
+        if family == "1Y-june"
+        else ("fundamental_q", "3M", ["out_fs_sales"])
+    )
     for kind, hz, cols in kinds:
         oc = ST.outcomes(ctx.conn, kind, hz)
         oc = oc[counted_filter(family, oc["anchor"])]
@@ -360,8 +430,17 @@ def outcome_section(ctx: Ctx, family: str, models: dict[str, pd.DataFrame], cres
             sets = {"P95": df["p"] >= 0.95, "D10": df["bucket_dec"] == 10, "D1": df["bucket_dec"] == 1,
                     f"C_maj (>= 6/{nm})": df["votes"] >= 6, f"C_unan (= {nm}/{nm})": df["votes"] == nm}  # fmt: skip
             cov = len(df) / len(o)
-            outc = {"out_beat": "beat rate", "out_surp": "mean surprise", "out_fs_sales": "sales growth minus trend", "out_fs_pat": "PAT growth minus trend", "out_accel": "share accelerating"}
-            out += [f"**{mname}** (outcome coverage of scored names {pc(cov)}; the covered subset is larger-cap and survivor-biased, see caveats). Difference = mean over anchors of (set mean minus rest-of-covered mean); CI95 = anchor-clustered bootstrap, {N_BOOT} draws.", ""]
+            outc = {
+                "out_beat": "beat rate",
+                "out_surp": "mean surprise",
+                "out_fs_sales": "sales growth minus trend",
+                "out_fs_pat": "PAT growth minus trend",
+                "out_accel": "share accelerating",
+            }
+            out += [
+                f"**{mname}** (outcome coverage of scored names {pc(cov)}; the covered subset is larger-cap and survivor-biased, see caveats). Difference = mean over anchors of (set mean minus rest-of-covered mean); CI95 = anchor-clustered bootstrap, {N_BOOT} draws.",
+                "",
+            ]
             for col in cols:
                 cs_ = compare_sets(df, sets, col, n_boot=N_BOOT)
                 cs_ = cs_.assign(**{"set": cs_["set"], "n": cs_["n"], "mean in set": cs_["mean_set"].map(f), "mean rest": cs_["mean_rest"].map(f),
@@ -369,7 +448,9 @@ def outcome_section(ctx: Ctx, family: str, models: dict[str, pd.DataFrame], cres
                                     "anchors": cs_["anchors"]})[["set", "n", "mean in set", "mean rest", "diff", "CI95", "anchors"]]  # fmt: skip
                 out += [f"`{col}` ({outc[col]})", "", RP.md(cs_), ""]
             # size terciles (coverage is size biased): D10 vs rest within each tercile
-            df["terc"] = df.groupby("anchor")["mcap"].transform(lambda s: pd.qcut(s.rank(method="first"), 3, labels=["small", "mid", "large"]))
+            df["terc"] = df.groupby("anchor")["mcap"].transform(
+                lambda s: pd.qcut(s.rank(method="first"), 3, labels=["small", "mid", "large"])
+            )
             col0 = cols[0]
             rows = []
             for tname in ("small", "mid", "large"):
@@ -377,12 +458,27 @@ def outcome_section(ctx: Ctx, family: str, models: dict[str, pd.DataFrame], cres
                 c3 = compare_sets(sub, {"D10": sub["bucket_dec"] == 10}, col0, n_boot=N_BOOT)
                 if len(c3):
                     r = c3.iloc[0]
-                    rows.append({"size tercile": tname, "n D10": int(r["n"]), "diff D10 vs rest": f(r["diff"]), "CI95": f"[{f(r['ci_lo'])}, {f(r['ci_hi'])}]"})
-            out += [f"Size-tercile split of `{col0}` (D10 minus rest within tercile):", "", RP.md(pd.DataFrame(rows)), ""]
+                    rows.append(
+                        {
+                            "size tercile": tname,
+                            "n D10": int(r["n"]),
+                            "diff D10 vs rest": f(r["diff"]),
+                            "CI95": f"[{f(r['ci_lo'])}, {f(r['ci_hi'])}]",
+                        }
+                    )
+            out += [
+                f"Size-tercile split of `{col0}` (D10 minus rest within tercile):",
+                "",
+                RP.md(pd.DataFrame(rows)),
+                "",
+            ]
             if kind == "fundamental" and "out_accel" in df:
                 cm = cmh_accel(df, df["bucket_dec"] == 10, df["bucket_dec"] == 1)
-                out += [f"Cochran-Mantel-Haenszel (strata = anchor), `out_accel` D10 vs D1: Mantel-Haenszel odds ratio {f(cm['mh_odds_ratio'], 2)}, z = {f(cm['z'], 2)}, one-sided p (D10 > D1) = {f(cm['p_one_sided'])}, two-sided p = {f(2 * min(cm['p_one_sided'], 1 - cm['p_one_sided']))}; "
-                        f"{'the direction is the REVERSE of the hypothesis: top-ranked names were less likely to accelerate than bottom-ranked ones' if cm['z'] < 0 else 'the direction agrees with the hypothesis'}.", ""]
+                out += [
+                    f"Cochran-Mantel-Haenszel (strata = anchor), `out_accel` D10 vs D1: Mantel-Haenszel odds ratio {f(cm['mh_odds_ratio'], 2)}, z = {f(cm['z'], 2)}, one-sided p (D10 > D1) = {f(cm['p_one_sided'])}, two-sided p = {f(2 * min(cm['p_one_sided'], 1 - cm['p_one_sided']))}; "
+                    f"{'the direction is the REVERSE of the hypothesis: top-ranked names were less likely to accelerate than bottom-ranked ones' if cm['z'] < 0 else 'the direction agrees with the hypothesis'}.",
+                    "",
+                ]
     return "\n".join(out)
 
 
@@ -394,18 +490,28 @@ def pt3_section(ctx: Ctx) -> str:
         return ""
     rows = []
     for tid, r in js["trials"].items():
-        for key, lab in (("vs_full_restricted", "full-universe model restricted to the same names"), ("vs_control", "matched control")):
+        for key, lab in (
+            ("vs_full_restricted", "full-universe model restricted to the same names"),
+            ("vs_control", "matched control"),
+        ):
             p = r[key]
             rows.append({"trial": tid, "compared with": lab, "IC with features": f(p["ic_a"]), "IC other": f(p["ic_b"]), "delta": f(p["delta"]),
                          "CI90": ci(tuple(p["ci90"])), "P(delta>0)": f(p["p_gt0"], 2), "years better": f"{p['pos']}/{p['n']}"})  # fmt: skip
     d = js.get("dsr", {})
     c0, c1 = d.get("champion_pre"), d.get("champion_all")
-    dsr_txt = (f" The champion's deflated Sharpe is {f(c0['dsr'])} at N = {c0['n_trials']} and {f(c1['dsr'])} at N = {c1['n_trials']} once these trials are counted."
-               if c0 and c1 else "")
-    return ("\n\n**Annual-report text and multi-call trends (PT3, trials #51-53, annual-report coverage is high so the control is the ordinary core model):**\n\n"
-            + RP.md(pd.DataFrame(rows)) + "\n\nThese three challengers are registered in N and none is selectable." + dsr_txt
-            + " The features use annual reports available only after fiscal-year end plus 180 days (later if a cover-letter or AGM date is later), so they are stale by construction. "
-            "Reading: a paired delta whose interval spans zero is no evidence of value.\n")
+    dsr_txt = (
+        f" The champion's deflated Sharpe is {f(c0['dsr'])} at N = {c0['n_trials']} and {f(c1['dsr'])} at N = {c1['n_trials']} once these trials are counted."
+        if c0 and c1
+        else ""
+    )
+    return (
+        "\n\n**Annual-report text and multi-call trends (PT3, trials #51-53, annual-report coverage is high so the control is the ordinary core model):**\n\n"
+        + RP.md(pd.DataFrame(rows))
+        + "\n\nThese three challengers are registered in N and none is selectable."
+        + dsr_txt
+        + " The features use annual reports available only after fiscal-year end plus 180 days (later if a cover-letter or AGM date is later), so they are stale by construction. "
+        "Reading: a paired delta whose interval spans zero is no evidence of value.\n"
+    )
 
 
 def text_section(ctx: Ctx, family: str) -> str:
@@ -415,14 +521,22 @@ def text_section(ctx: Ctx, family: str) -> str:
             return "MS1-text results are not available (run `ideation backtest text`).\n" + pt3_section(ctx)
         rows = []
         for tid, r in js.items():
-            for key, lab in (("vs_control", "same learner, core columns, same covered names (matched control)"), ("vs_full_restricted", "full-universe model restricted to the same names")):
+            for key, lab in (
+                ("vs_control", "same learner, core columns, same covered names (matched control)"),
+                ("vs_full_restricted", "full-universe model restricted to the same names"),
+            ):
                 p = r[key]
                 rows.append({"trial": tid, "compared with": lab, "IC text": f(p["ic_a"]), "IC other": f(p["ic_b"]), "delta": f(p["delta"]),
                              "CI90": ci(tuple(p["ci90"])), "CI95": ci(tuple(p["ci95"])), "P(delta>0)": f(p["p_gt0"], 2), "years text better": f"{p['pos']}/{p['n']}"})  # fmt: skip
-        return ("1Y text (trials #44-45, covered names only, indicative: few counted anchors and few covered names in the early years):\n\n" + RP.md(pd.DataFrame(rows)) + "\n\n"
-                "Reading: against the matched control (trained only on the same few hundred covered rows) text looks positive, but that control is weak because it has so little training data; "
-                "against the full-universe model, which saw many times more training rows, text adds nothing distinguishable from zero (CIs include 0). "
-                "The honest conclusion is that the 1Y data do not show that text adds value beyond what a larger training set provides.\n" + pt3_section(ctx))
+        return (
+            "1Y text (trials #44-45, covered names only, indicative: few counted anchors and few covered names in the early years):\n\n"
+            + RP.md(pd.DataFrame(rows))
+            + "\n\n"
+            "Reading: against the matched control (trained only on the same few hundred covered rows) text looks positive, but that control is weak because it has so little training data; "
+            "against the full-universe model, which saw many times more training rows, text adds nothing distinguishable from zero (CIs include 0). "
+            "The honest conclusion is that the 1Y data do not show that text adds value beyond what a larger training set provides.\n"
+            + pt3_section(ctx)
+        )
     sc = ctx.data_dir / "tactical_ms2" / "scores"
     rows = []
     for tag, base in (("RF_T1_TEXT", "17"), ("RIDGE_T1_TEXT", "18"), ("RF_T1_VSURP", "19"), ("RIDGE_T1_VSURP", "20")):
@@ -434,14 +548,21 @@ def text_section(ctx: Ctx, family: str) -> str:
         lab = ctx.labels(family, anchors)[["anchor", "security_id", "ret_total"]]
         ics = []
         for df in (sa, sb):
-            df = df.assign(anchor=pd.to_datetime(df["anchor"])).merge(lab, on=["anchor", "security_id"]).dropna(subset=["ret_total", "score"])
+            df = (
+                df.assign(anchor=pd.to_datetime(df["anchor"]))
+                .merge(lab, on=["anchor", "security_id"])
+                .dropna(subset=["ret_total", "score"])
+            )
             ics.append(pd.Series({k: rank_ic(g["score"], g["ret_total"]) for k, g in df.groupby("anchor")}))
         d = delta(ics[0], ics[1], family)
         rows.append({"trial": tag, "n anchors": d["n"], "IC with": f(ics[0].mean()), "IC control": f(ics[1].mean()), "delta": f(d["delta"]),
                      "CI90": ci(d["ci90"]), "CI95": ci(d["ci95"]), "P(delta>0)": f(d["p"], 2)})  # fmt: skip
-    return ("Tactical 3M (MS2 stored scores; control = the same learner on the T1 columns, same covered names, folds and windows; stationary block bootstrap):\n\n"
-            + RP.md(pd.DataFrame(rows)) + "\n\nText and vendor-surprise features do not add value on covered names at 3M; the point estimates for text are slightly negative. "
-            "The T1 tier (delivery, FPI, ownership, event features) adds a small amount over T0 on 30 anchors (MS2), suggestive only.\n")
+    return (
+        "Tactical 3M (MS2 stored scores; control = the same learner on the T1 columns, same covered names, folds and windows; stationary block bootstrap):\n\n"
+        + RP.md(pd.DataFrame(rows))
+        + "\n\nText and vendor-surprise features do not add value on covered names at 3M; the point estimates for text are slightly negative. "
+        "The T1 tier (delivery, FPI, ownership, event features) adds a small amount over T0 on 30 anchors (MS2), suggestive only.\n"
+    )
 
 
 # ── Q6 : sector and theme lens ──────────────────────────────────────────────────────────────────────────────────────
@@ -461,7 +582,12 @@ def sector_section(ctx: Ctx, family: str, shipped: str, o: pd.DataFrame, cmaj_fl
             if len(x) >= minn:
                 ics.append(rank_ic(x["score"], x["ret_total"]))
             if len(x):
-                shares.append(((x["bucket_dec"] == 10).sum() / max(1, (d[(d["anchor"] == a)]["bucket_dec"] == 10).sum()), len(x) / tot))
+                shares.append(
+                    (
+                        (x["bucket_dec"] == 10).sum() / max(1, (d[(d["anchor"] == a)]["bucket_dec"] == 10).sum()),
+                        len(x) / tot,
+                    )
+                )
                 t, r = x[x["bucket_dec"] == 10]["ex"], x[x["bucket_dec"] != 10]["ex"]
                 if len(t) and len(r):
                     ex.append(t.mean() - r.mean())
@@ -469,16 +595,27 @@ def sector_section(ctx: Ctx, family: str, shipped: str, o: pd.DataFrame, cmaj_fl
             rows.append({"industry_group": g, "anchors with >= %d names" % minn: len(ics), "IC": f(np.mean(ics)),
                          "D10 share": pc(np.mean([s[0] for s in shares])), "universe share": pc(np.mean([s[1] for s in shares])),
                          "D10 excess vs rest of group": pc(np.mean(ex)) if ex else "n/a"})  # fmt: skip
-    out = [f"By industry_group ({shipped}); labels are current (non-PIT). Groups with fewer than {minn} names at an anchor are skipped for the IC.", "", RP.md(pd.DataFrame(rows).sort_values("industry_group")), ""]
+    out = [
+        f"By industry_group ({shipped}); labels are current (non-PIT). Groups with fewer than {minn} names at an anchor are skipped for the IC.",
+        "",
+        RP.md(pd.DataFrame(rows).sort_values("industry_group")),
+        "",
+    ]
     # themes
     latest = max(anchors)
     t_rows, lists = [], []
-    d["is_c"] = cmaj_flag.reindex(pd.MultiIndex.from_frame(d[["anchor", "security_id"]])).to_numpy() if cmaj_flag is not None else False
+    d["is_c"] = (
+        cmaj_flag.reindex(pd.MultiIndex.from_frame(d[["anchor", "security_id"]])).to_numpy()
+        if cmaj_flag is not None
+        else False
+    )
     for tname, spec in cfg["themes"].items():
         subs, syms = list(spec["sub_industries"]), list(spec["symbols"])
         hit_sub = [s for s in subs if (ctx.master["sub_industry"] == s).any()]
         if len(hit_sub) != len(subs):
-            raise ReportRefused(f"theme {tname}: sub_industries without a matching company: {sorted(set(subs) - set(hit_sub))}")
+            raise ReportRefused(
+                f"theme {tname}: sub_industries without a matching company: {sorted(set(subs) - set(hit_sub))}"
+            )
         miss = [s for s in syms if not (ctx.master["nse_symbol"] == s).any()]
         if miss:
             raise ReportRefused(f"theme {tname}: symbols not in the company master: {miss}")
@@ -493,22 +630,54 @@ def sector_section(ctx: Ctx, family: str, shipped: str, o: pd.DataFrame, cmaj_fl
                         float(tp.mean() - np_.mean()) if len(tp) and len(np_) else np.nan, len(tp)))  # fmt: skip
         pe = pd.DataFrame(per, columns=["n", "d10", "cmaj", "diff", "n_d10"])
         s = pe["diff"].dropna()
-        cib = mean_ci(s.to_numpy(), method="stationary" if CFG[family]["block"] > 1 else "iid", mean_block=CFG[family]["block"], n_boot=N_BOOT) if len(s) > 2 else None
+        cib = (
+            mean_ci(
+                s.to_numpy(),
+                method="stationary" if CFG[family]["block"] > 1 else "iid",
+                mean_block=CFG[family]["block"],
+                n_boot=N_BOOT,
+            )
+            if len(s) > 2
+            else None
+        )
         t_rows.append({"theme": tname, "mean members in U_score": f"{pe['n'].mean():.0f}", "share of members in D10": pc(pe["d10"].mean()),
                        "share in C_maj": pc(pe["cmaj"].mean()), "D10 members minus D10 non-members (excess)": pc(s.mean()) if len(s) else "n/a",
                        "CI90": ci(cib.ci90, True) if cib else "n/a", "anchors": len(s)})  # fmt: skip
         g = d[(d["anchor"] == latest) & member].sort_values("p", ascending=False)
         for _, r in g.head(8).iterrows():
             conv = "High" if r["p"] >= 0.95 else "Medium" if r["p"] >= 0.9 else "Low"
-            lists.append({"theme": tname, "symbol": r["nse_symbol"], "Ideation Score": int(round(100 * r["p"])), "conviction (simplified)": conv})
-    out += ["Themes (reporting only):", "", RP.md(pd.DataFrame(t_rows)), "",
-            f"Latest counted anchor {latest.date()}, top members by Ideation Score (conviction = High if p >= 0.95, Medium if top decile, else Low; the full 01 §5 notches are not applied here):", "",
-            RP.md(pd.DataFrame(lists)), "", "> " + cfg["disclosure"].strip(), ""]
+            lists.append(
+                {
+                    "theme": tname,
+                    "symbol": r["nse_symbol"],
+                    "Ideation Score": int(round(100 * r["p"])),
+                    "conviction (simplified)": conv,
+                }
+            )
+    out += [
+        "Themes (reporting only):",
+        "",
+        RP.md(pd.DataFrame(t_rows)),
+        "",
+        f"Latest counted anchor {latest.date()}, top members by Ideation Score (conviction = High if p >= 0.95, Medium if top decile, else Low; the full 01 §5 notches are not applied here):",
+        "",
+        RP.md(pd.DataFrame(lists)),
+        "",
+        "> " + cfg["disclosure"].strip(),
+        "",
+    ]
     return "\n".join(out)
 
 
 # ── portfolio comparison ────────────────────────────────────────────────────────────────────────────────────────────
-def portfolio_section(ctx: Ctx, family: str, models: dict[str, pd.DataFrame], members: dict[str, pd.DataFrame], bench_score: pd.DataFrame | None, k: int = 25) -> str:
+def portfolio_section(
+    ctx: Ctx,
+    family: str,
+    models: dict[str, pd.DataFrame],
+    members: dict[str, pd.DataFrame],
+    bench_score: pd.DataFrame | None,
+    k: int = 25,
+) -> str:
     costs = PF.load_costs()
     rf = costs["rf_annual"]
     anchors_all = sorted(next(iter(models.values()))["anchor"].unique())
@@ -533,11 +702,17 @@ def portfolio_section(ctx: Ctx, family: str, models: dict[str, pd.DataFrame], me
         for scheme in ("EW", "CW (cap 10%)"):
             sets: dict[pd.Timestamp, pd.Series] = {}
             for a in anchors_all:
-                s = sc.xs(a, level="anchor").dropna() if a in sc.index.get_level_values("anchor") else pd.Series(dtype=float)
+                s = (
+                    sc.xs(a, level="anchor").dropna()
+                    if a in sc.index.get_level_values("anchor")
+                    else pd.Series(dtype=float)
+                )
                 if len(s) < k:
                     continue
                 top = s.sort_values(ascending=False, kind="stable").index[:k]
-                mc = mcap.xs(a, level="anchor") if a in mcap.index.get_level_values("anchor") else pd.Series(dtype=float)
+                mc = (
+                    mcap.xs(a, level="anchor") if a in mcap.index.get_level_values("anchor") else pd.Series(dtype=float)
+                )
                 sets[a] = PF.weights(pd.Index(top), "EW" if scheme == "EW" else "CW", mc)
             if not sets:
                 continue
@@ -552,15 +727,51 @@ def portfolio_section(ctx: Ctx, family: str, models: dict[str, pd.DataFrame], me
                          "vol": pc(m["vol"]), "Sharpe": f(m["Sharpe"], 2), "Sharpe CI90": ci(m["Sharpe CI90"]), "Sortino": f(m["Sortino"], 2),
                          "Treynor": f(m["Treynor"], 3), "IR vs N500": f(m["IR vs N500"], 2), "IR vs EW": f(m["IR vs EW"], 2), "max DD": pc(m["max DD"]),
                          "MDD CI90": ci(m["MDD CI90"], True), "turnover/yr": pc(m["turnover (annual one-way)"])})  # fmt: skip
-    ref = PF.metrics(n500.loc[[m_ for m_ in n500.index if ts(sorted(anchors_all)[0]) <= m_ <= ts("2025-06-30")]], n500, ew, 0.0, rf, n_boot=2000)
-    refew = PF.metrics(ew.loc[[m_ for m_ in ew.index if ts(sorted(anchors_all)[0]) <= m_ <= ts("2025-06-30")]], n500, ew, 0.0, rf, n_boot=2000)
-    rows.append({"book": "Nifty 500 PR (price only)", "weights": "-", "months": ref["months"], "CAGR (retail costs)": pc(ref["CAGR"]), "vol": pc(ref["vol"]), "Sharpe": f(ref["Sharpe"], 2), "max DD": pc(ref["max DD"])})
-    rows.append({"book": "EW U_score TR (monthly rebalanced)", "weights": "-", "months": refew["months"], "CAGR (retail costs)": pc(refew["CAGR"]), "vol": pc(refew["vol"]), "Sharpe": f(refew["Sharpe"], 2), "max DD": pc(refew["max DD"])})
-    note = ("1Y books: June sets held 12 months, equal weight at entry then drifting; monthly return of a name = its unsealed 1M label. Tactical books: three staggered monthly tranches. "
-            "A name without a 1M label contributes 0 for that month. Costs: `config/costs.yaml` (03 §D2 defaults, TO VERIFY with the broker) on a 10 lakh notional, fractional-share approximation (the integer-share floor and exact MILP are P7); "
-            f"the research cost column charges 12 bps per side on one-way turnover. Rf = {pc(rf)}. Sharpe/MDD CIs: stationary block bootstrap (mean block 3 months, 10,000 draws). "
-            "The 1Y series has only 60 months in 5 overlapping-regime years, so every Sharpe here is imprecise. Dossier aspirations (Sharpe > 2, max drawdown < 15%) are printed as aspiration, not a gate. "
-            "Black-Litterman rows are appended by P7.")
+    ref = PF.metrics(
+        n500.loc[[m_ for m_ in n500.index if ts(sorted(anchors_all)[0]) <= m_ <= ts("2025-06-30")]],
+        n500,
+        ew,
+        0.0,
+        rf,
+        n_boot=2000,
+    )
+    refew = PF.metrics(
+        ew.loc[[m_ for m_ in ew.index if ts(sorted(anchors_all)[0]) <= m_ <= ts("2025-06-30")]],
+        n500,
+        ew,
+        0.0,
+        rf,
+        n_boot=2000,
+    )
+    rows.append(
+        {
+            "book": "Nifty 500 PR (price only)",
+            "weights": "-",
+            "months": ref["months"],
+            "CAGR (retail costs)": pc(ref["CAGR"]),
+            "vol": pc(ref["vol"]),
+            "Sharpe": f(ref["Sharpe"], 2),
+            "max DD": pc(ref["max DD"]),
+        }
+    )
+    rows.append(
+        {
+            "book": "EW U_score TR (monthly rebalanced)",
+            "weights": "-",
+            "months": refew["months"],
+            "CAGR (retail costs)": pc(refew["CAGR"]),
+            "vol": pc(refew["vol"]),
+            "Sharpe": f(refew["Sharpe"], 2),
+            "max DD": pc(refew["max DD"]),
+        }
+    )
+    note = (
+        "1Y books: June sets held 12 months, equal weight at entry then drifting; monthly return of a name = its unsealed 1M label. Tactical books: three staggered monthly tranches. "
+        "A name without a 1M label contributes 0 for that month. Costs: `config/costs.yaml` (03 §D2 defaults, TO VERIFY with the broker) on a 10 lakh notional, fractional-share approximation (the integer-share floor and exact MILP are P7); "
+        f"the research cost column charges 12 bps per side on one-way turnover. Rf = {pc(rf)}. Sharpe/MDD CIs: stationary block bootstrap (mean block 3 months, 10,000 draws). "
+        "The 1Y series has only 60 months in 5 overlapping-regime years, so every Sharpe here is imprecise. Dossier aspirations (Sharpe > 2, max drawdown < 15%) are printed as aspiration, not a gate. "
+        "Black-Litterman rows are appended by P7."
+    )
     return note + "\n\n" + RP.md(pd.DataFrame(rows).fillna("")) + "\n"
 
 
@@ -576,7 +787,13 @@ def bias_block(ctx: Ctx, family: str, n_trials: int, champ_dsr: Any, counted: st
     if not row or row[0] is None:
         raise ReportRefused("no ok labels run: the bias block cannot be built")
     facts = gather(ctx.conn, int(row[0]))
-    facts["params"] = {**facts["params"], "family": family, "trials_n": n_trials, "dsr": champ_dsr, "counted_tests": counted}
+    facts["params"] = {
+        **facts["params"],
+        "family": family,
+        "trials_n": n_trials,
+        "dsr": champ_dsr,
+        "counted_tests": counted,
+    }
     txt = render_from_facts(facts)
     cov = pd.read_parquet(ctx.data_dir / "outputs" / ctx.snap / "features_text_coverage.parquet")
     cov["anchor"] = pd.to_datetime(cov["anchor"])
@@ -600,25 +817,56 @@ def family_section(ctx: Ctx, family: str, log: Any) -> FamilyResult:
     heads: list[Est] = []
     # champion / shipped
     if family == "1Y-june":
-        r = conn.execute("select params->>'trial', selection from ideation.model where horizon = '1Y' and selection @> '{\"champion_by_9010\": true}'").fetchone()
+        r = conn.execute(
+            "select params->>'trial', selection from ideation.model where horizon = '1Y' and selection @> '{\"champion_by_9010\": true}'"
+        ).fetchone()
         champ, sel = r[0], r[1]
         passed = bool(sel.get("gates", {}).get("all_pass"))
-        audit = ST.read_json(ctx.data_dir / "bakeoff" / ctx.snap / "audit_cache" / f"{byname.loc[champ, 'config_hash'][:12]}.json") or {}
-        audit_b = ST.read_json(ctx.data_dir / "bakeoff" / ctx.snap / "audit_cache" / f"{byname.loc[base, 'config_hash'][:12]}.json") or {}
-        summary.update(champion=champ, ships=champ if passed else base, champion_gates=sel.get("gates", {}), dsr=sel.get("dsr_ic"), pbo=sel.get("pbo"),
-                       auc_champ=audit.get("worst_auc"), auc_base=audit_b.get("worst_auc"))
+        audit = (
+            ST.read_json(
+                ctx.data_dir / "bakeoff" / ctx.snap / "audit_cache" / f"{byname.loc[champ, 'config_hash'][:12]}.json"
+            )
+            or {}
+        )
+        audit_b = (
+            ST.read_json(
+                ctx.data_dir / "bakeoff" / ctx.snap / "audit_cache" / f"{byname.loc[base, 'config_hash'][:12]}.json"
+            )
+            or {}
+        )
+        summary.update(
+            champion=champ,
+            ships=champ if passed else base,
+            champion_gates=sel.get("gates", {}),
+            dsr=sel.get("dsr_ic"),
+            pbo=sel.get("pbo"),
+            auc_champ=audit.get("worst_auc"),
+            auc_base=audit_b.get("worst_auc"),
+        )
     else:
         dj = ST.read_json(ctx.data_dir / "tactical_ms2" / "decision.json")
         champ = dj["champion"]
         adv = ST.read_json(ctx.data_dir / "tactical_ms2" / "adversarial_auc.json")
         t0aucs = [x["auc"] for x in adv["T0"]]
-        summary.update(champion=champ, ships=dj["ships"], champion_gates=dj["gates"], pbo=dj["pbo"]["pbo"], auc_champ=float(np.mean(t0aucs)),
-                       auc_base=float(np.mean(t0aucs)), auc_min=min(t0aucs), auc_max=max(t0aucs))
+        summary.update(
+            champion=champ,
+            ships=dj["ships"],
+            champion_gates=dj["gates"],
+            pbo=dj["pbo"]["pbo"],
+            auc_champ=float(np.mean(t0aucs)),
+            auc_base=float(np.mean(t0aucs)),
+            auc_min=min(t0aucs),
+            auc_max=max(t0aucs),
+        )
     md = [f"## {cfgf['label']}: family `{family}`, N = {n} pre-registered trials", ""]
     # Q1
-    md += ["### (1) Ranking mechanism and score -> rank -> expected return", "",
-           "Mechanism: see `RANKING_MECHANISM.md` (rendered from the template for this run). Ideation Score = round(100 p), p = (rank - 0.5)/n within the scored universe; buckets D1..D10, P99/P95/P5/P1; "
-           "the expected return per bucket is the nested shrunk-isotonic alpha with a Mondrian 80% conformal band. Tables per model:", ""]
+    md += [
+        "### (1) Ranking mechanism and score -> rank -> expected return",
+        "",
+        "Mechanism: see `RANKING_MECHANISM.md` (rendered from the template for this run). Ideation Score = round(100 p), p = (rank - 0.5)/n within the scored universe; buckets D1..D10, P99/P95/P5/P1; "
+        "the expected return per bucket is the nested shrunk-isotonic alpha with a Mondrian 80% conformal band. Tables per model:",
+        "",
+    ]
     mech: dict[str, Any] = {"tables": {}}
     shown = list(dict.fromkeys([champ, base]))
     for nm in shown:
@@ -630,19 +878,39 @@ def family_section(ctx: Ctx, family: str, log: Any) -> FamilyResult:
         mech["tables"][nm] = txt
         log(f"  {family}: tables for {nm} ({time.perf_counter() - t0:.0f} s)")
     if family == "tactical-3M":
-        md += ["1M (reported from the same fits, never selecting; IC by the stored `wf_result` rows of the 1M models):", ""]
+        md += [
+            "1M (reported from the same fits, never selecting; IC by the stored `wf_result` rows of the 1M models):",
+            "",
+        ]
         rows = []
         for nm in shown:
             s1 = ST.wf_ic(conn, byname.loc[nm, "config_hash"], "1M")
             if len(s1):
                 sm = ic_summary(s1, 1, 1, n_boot=N_BOOT)
-                rows.append({"model": nm, "anchors": sm["n"], "mean 1M IC": f(sm["mean"]), "CI95 (block bootstrap)": ci(sm["ci95"]), "NW t (lag 0)": f(sm["nw_t"], 2)})
+                rows.append(
+                    {
+                        "model": nm,
+                        "anchors": sm["n"],
+                        "mean 1M IC": f(sm["mean"]),
+                        "CI95 (block bootstrap)": ci(sm["ci95"]),
+                        "NW t (lag 0)": f(sm["nw_t"], 2),
+                    }
+                )
         md += [RP.md(pd.DataFrame(rows)), ""]
     # Q2
     md += ["### (2) Which models beat P1_COMP_EW / the RF / the naive baselines?", ""]
-    bench = bench_ic_1y(ctx, specs) if family == "1Y-june" else bench_ic_3m(ctx, sorted(counted_anchor_list(ctx, tix, family)))
+    bench = (
+        bench_ic_1y(ctx, specs)
+        if family == "1Y-june"
+        else bench_ic_3m(ctx, sorted(counted_anchor_list(ctx, tix, family)))
+    )
     tab, series = q2_table(tix, family, base, rfm, bench)
-    md += [f"IC = mean per-anchor rank IC over the counted {cfgf['unit']} anchors. CI90 from the bootstrap ({'iid over anchors' if cfgf['block'] == 1 else 'stationary block, mean block 3'}); deltas are paired on common anchors. Verdict uses the CI90 of the delta.", "", tab, ""]
+    md += [
+        f"IC = mean per-anchor rank IC over the counted {cfgf['unit']} anchors. CI90 from the bootstrap ({'iid over anchors' if cfgf['block'] == 1 else 'stationary block, mean block 3'}); deltas are paired on common anchors. Verdict uses the CI90 of the delta.",
+        "",
+        tab,
+        "",
+    ]
     heads.append(ic_est(f"{family}: mean IC of {champ} (90/10 champion)", series[champ], family))
     heads.append(ic_est(f"{family}: mean IC of {base} (baseline)", series[base], family))
     heads.append(ic_est(f"{family}: mean IC of {rfm}", series[rfm], family))
@@ -650,16 +918,37 @@ def family_section(ctx: Ctx, family: str, log: Any) -> FamilyResult:
     drb = delta(series[rfm], series[base], family)
     heads.append(Est(f"{family}: dIC champion - baseline", dcb["delta"], dcb["ci90"][0], dcb["ci90"][1], 90, dcb["n"]))
     heads.append(Est(f"{family}: dIC {rfm} - baseline", drb["delta"], drb["ci90"][0], drb["ci90"][1], 90, drb["n"]))
-    learners = [r["name"] for _, r in tix.iterrows() if r["status"] == "ok" and any(r["name"].startswith(p) for p in ("RF", "PRIDGE", "RIDGE", "LGBM", "XGB", "MLP", "SVR", "OLS", "SCR"))]
+    learners = [
+        r["name"]
+        for _, r in tix.iterrows()
+        if r["status"] == "ok"
+        and any(r["name"].startswith(p) for p in ("RF", "PRIDGE", "RIDGE", "LGBM", "XGB", "MLP", "SVR", "OLS", "SCR"))
+    ]
     better = [nm for nm in learners if verdict(delta(series[nm], series[base], family)) == "better"]
     worse = [nm for nm in learners if verdict(delta(series[nm], series[base], family)) == "worse"]
-    summary.update(dcb=dcb, drb=drb, learners_better=better, learners_worse=worse, ic_champ=heads[0], ic_base=heads[1], ic_rf=heads[2],
-                   bench={k: float(v.mean()) for k, v in bench.items()}, series_means={k: float(v.mean()) for k, v in series.items()})
-    md += [f"Plain reading: RF versus the baseline: dIC = {f(drb['delta'])} [CI90 {ci(drb['ci90'])[1:-1]}], P(dIC>0) = {f(drb['p'], 2)} -> {verdict(drb)}. "
-           f"The 90/10 champion {champ} versus the baseline: dIC = {f(dcb['delta'])} [CI90 {ci(dcb['ci90'])[1:-1]}], P(dIC>0) = {f(dcb['p'], 2)} -> {verdict(dcb)}. "
-           f"Learner trials credibly better than the baseline: {better or 'none'}; credibly worse: {worse or 'none'}.", ""]
+    summary.update(
+        dcb=dcb,
+        drb=drb,
+        learners_better=better,
+        learners_worse=worse,
+        ic_champ=heads[0],
+        ic_base=heads[1],
+        ic_rf=heads[2],
+        bench={k: float(v.mean()) for k, v in bench.items()},
+        series_means={k: float(v.mean()) for k, v in series.items()},
+    )
+    md += [
+        f"Plain reading: RF versus the baseline: dIC = {f(drb['delta'])} [CI90 {ci(drb['ci90'])[1:-1]}], P(dIC>0) = {f(drb['p'], 2)} -> {verdict(drb)}. "
+        f"The 90/10 champion {champ} versus the baseline: dIC = {f(dcb['delta'])} [CI90 {ci(dcb['ci90'])[1:-1]}], P(dIC>0) = {f(dcb['p'], 2)} -> {verdict(dcb)}. "
+        f"Learner trials credibly better than the baseline: {better or 'none'}; credibly worse: {worse or 'none'}.",
+        "",
+    ]
     if family == "1Y-june":
-        pool = {r["name"]: trial_ic(r, family) for _, r in tix.iterrows() if r["status"] == "ok" and int(r["num"]) not in (44, 45)}
+        pool = {
+            r["name"]: trial_ic(r, family)
+            for _, r in tix.iterrows()
+            if r["status"] == "ok" and int(r["num"]) not in (44, 45)
+        }
         pool = {k: v for k, v in pool.items() if len(v) >= 3}
         srs = np.array([v.mean() / v.std(ddof=1) for v in pool.values() if v.std(ddof=1) > 0])
         var = float(np.var(srs, ddof=1))
@@ -669,11 +958,16 @@ def family_section(ctx: Ctx, family: str, log: Any) -> FamilyResult:
         dsr_c = dsr_mod.probabilistic_sr(sr_c, sr0, n_c, sk, ku)
         need = required_sr(sr0, n_c)
         best_sr = float(np.nanmax(srs))
-        summary.update(dsr_recomputed=dsr_c, sr0=sr0, sr_needed=need, sr_champion=sr_c, best_sr=best_sr, n_obs=n_c, var_sr=var)
-        md += [f"DSR check (recomputed from the stored IC series; stored value {f(summary['dsr'])}): the {len(srs)} non-text trials with >= 3 counted tests have per-observation IC Sharpe variance {f(var, 4)}; "
-               f"with N = {n} the expected maximum Sharpe under the null is SR0 = {f(sr0)}. With only {n_c} counted test years the champion needs a per-observation IC Sharpe of at least {f(need)} to reach DSR >= 0.90 "
-               f"(normal approximation); it has {f(sr_c)} (recomputed DSR {f(dsr_c)}), and the best of all trials has {f(best_sr)}. "
-               f"Five counted test years therefore cannot support DSR >= 0.90 unless the IC is both large and almost constant across years.", ""]
+        summary.update(
+            dsr_recomputed=dsr_c, sr0=sr0, sr_needed=need, sr_champion=sr_c, best_sr=best_sr, n_obs=n_c, var_sr=var
+        )
+        md += [
+            f"DSR check (recomputed from the stored IC series; stored value {f(summary['dsr'])}): the {len(srs)} non-text trials with >= 3 counted tests have per-observation IC Sharpe variance {f(var, 4)}; "
+            f"with N = {n} the expected maximum Sharpe under the null is SR0 = {f(sr0)}. With only {n_c} counted test years the champion needs a per-observation IC Sharpe of at least {f(need)} to reach DSR >= 0.90 "
+            f"(normal approximation); it has {f(sr_c)} (recomputed DSR {f(dsr_c)}), and the best of all trials has {f(best_sr)}. "
+            f"Five counted test years therefore cannot support DSR >= 0.90 unless the IC is both large and almost constant across years.",
+            "",
+        ]
     # Q3 consensus
     members = list(next(s for s in specs if s.trial_id == cfgf["cons"]).config["members"])
     md += ["### (3) Consensus vs single models, size-matched, rank-average and benchmarks", ""]
@@ -683,7 +977,10 @@ def family_section(ctx: Ctx, family: str, log: Any) -> FamilyResult:
     # Q4 outcomes
     md += ["### (4) Beat rates and fundamental surprise of top and consensus names", ""]
     mem_oos = {m: ctx.oos(int(byname.loc[m, "trial_id"]), family) for m in members}
-    models = {nm: ctx.oos(int(byname.loc[nm, "trial_id"]), family) for nm in dict.fromkeys([summary["ships"], champ, cfgf["ens"]])}
+    models = {
+        nm: ctx.oos(int(byname.loc[nm, "trial_id"]), family)
+        for nm in dict.fromkeys([summary["ships"], champ, cfgf["ens"]])
+    }
     md += [outcome_section(ctx, family, models, cres, mem_oos), ""]
     log(f"  {family}: outcomes done ({time.perf_counter() - t0:.0f} s)")
     # Q5
@@ -698,7 +995,9 @@ def family_section(ctx: Ctx, family: str, log: Any) -> FamilyResult:
     # portfolio
     md += ["### Portfolio-level comparison (05 §9.2)", ""]
     bs = None
-    tech = pd.read_parquet(ctx.data_dir / "outputs" / ctx.snap / "features_tech.parquet", columns=["anchor", "security_id", "mom_12_1"])
+    tech = pd.read_parquet(
+        ctx.data_dir / "outputs" / ctx.snap / "features_tech.parquet", columns=["anchor", "security_id", "mom_12_1"]
+    )
     tech["anchor"] = pd.to_datetime(tech["anchor"]).dt.normalize()
     bs = tech
     pm = {nm: ctx.oos(int(byname.loc[nm, "trial_id"]), family) for nm in dict.fromkeys([champ, base])}
@@ -738,7 +1037,11 @@ def validate(results: list[FamilyResult], holdout: dict[str, Any] | None) -> Non
 
 def holdout_text(holdout: dict[str, Any]) -> str:
     sealed = "; ".join(f"{k} {lo}..{'' if hi.year == 9999 else hi}" for k, (lo, hi) in SEALED_RANGES.items())
-    state = ", ".join(f"{k} unsealed {v['unsealed_at']}" for k, v in holdout.items()) if holdout else "no family unsealed (holdout_unseal is empty)"
+    state = (
+        ", ".join(f"{k} unsealed {v['unsealed_at']}" for k, v in holdout.items())
+        if holdout
+        else "no family unsealed (holdout_unseal is empty)"
+    )
     return f"sealed ranges: {sealed}; status: {state}"
 
 
@@ -747,36 +1050,64 @@ def render(results: list[FamilyResult], holdout: dict[str, Any] | None, as_of: s
     assert holdout is not None
     s1 = next((r.summary for r in results if r.family == "1Y-june"), None)
     s3 = next((r.summary for r in results if r.family == "tactical-3M"), None)
-    out = [f"# Resurrection: out-of-sample research report ({as_of})", "",
-           "N of pre-registered trials: " + "; ".join(f"{r.family} N = {r.n_trials}" for r in results) + f". Holdout: {holdout_text(holdout)}. {run_note}", "",
-           "Every number below is computed from stored out-of-sample results; nothing was refitted, tuned or added. Negative results are stated as such. Hit rate = share beating the universe median; "
-           "beat-N500 = share beating the Nifty 500 price index; counts use the number of counted test anchors as denominator.", ""]
+    out = [
+        f"# Resurrection: out-of-sample research report ({as_of})",
+        "",
+        "N of pre-registered trials: "
+        + "; ".join(f"{r.family} N = {r.n_trials}" for r in results)
+        + f". Holdout: {holdout_text(holdout)}. {run_note}",
+        "",
+        "Every number below is computed from stored out-of-sample results; nothing was refitted, tuned or added. Negative results are stated as such. Hit rate = share beating the universe median; "
+        "beat-N500 = share beating the Nifty 500 price index; counts use the number of counted test anchors as denominator.",
+        "",
+    ]
     out += ["## Headline answers", ""]
     if s1:
         e1, b1, r1 = s1["ic_champ"], s1["ic_base"], s1["ic_rf"]
-        out += [f"**1Y.** The baseline {s1['ships']} ships. {s1['champion']} (a valuation composite, not a learner) had the best 90/10 score, mean IC {e1.value:.3f} [CI90 {e1.lo:.3f}, {e1.hi:.3f}] "
-                f"versus the baseline {b1.value:.3f} [{b1.lo:.3f}, {b1.hi:.3f}], but fails the deflated-Sharpe gate (DSR {f(s1['dsr'])} < 0.90 at N = {s1['n']}) and the adversarial gate (worst-fold AUC {f(s1['auc_champ'], 2)} > 0.70). "
-                f"The random forest did not reproduce the dossier (mean IC {r1.value:.3f} [{r1.lo:.3f}, {r1.hi:.3f}]; vs the baseline dIC = {f(s1['drb']['delta'])} [CI90 {ci(s1['drb']['ci90'])[1:-1]}]). "
-                f"Learners credibly better than the baseline: {s1['learners_better'] or 'none'}. Only valuation shows signal (naive value-only IC {f(s1['bench'].get('VALUE_ONLY'))}). "
-                f"Five counted test years cannot support DSR >= 0.90: the champion would need a per-observation IC Sharpe of {f(s1['sr_needed'])} and has {f(s1['sr_champion'])}.", ""]
+        out += [
+            f"**1Y.** The baseline {s1['ships']} ships. {s1['champion']} (a valuation composite, not a learner) had the best 90/10 score, mean IC {e1.value:.3f} [CI90 {e1.lo:.3f}, {e1.hi:.3f}] "
+            f"versus the baseline {b1.value:.3f} [{b1.lo:.3f}, {b1.hi:.3f}], but fails the deflated-Sharpe gate (DSR {f(s1['dsr'])} < 0.90 at N = {s1['n']}) and the adversarial gate (worst-fold AUC {f(s1['auc_champ'], 2)} > 0.70). "
+            f"The random forest did not reproduce the dossier (mean IC {r1.value:.3f} [{r1.lo:.3f}, {r1.hi:.3f}]; vs the baseline dIC = {f(s1['drb']['delta'])} [CI90 {ci(s1['drb']['ci90'])[1:-1]}]). "
+            f"Learners credibly better than the baseline: {s1['learners_better'] or 'none'}. Only valuation shows signal (naive value-only IC {f(s1['bench'].get('VALUE_ONLY'))}). "
+            f"Five counted test years cannot support DSR >= 0.90: the champion would need a per-observation IC Sharpe of {f(s1['sr_needed'])} and has {f(s1['sr_champion'])}.",
+            "",
+        ]
     if s3:
         e3, b3 = s3["ic_champ"], s3["ic_base"]
-        out += [f"**Tactical 3M.** By the frozen rule the baseline {s3['ships']} ships because the 90/10 champion {s3['champion']} (mean IC {e3.value:.3f} [CI90 {e3.lo:.3f}, {e3.hi:.3f}], baseline {b3.value:.3f} [{b3.lo:.3f}, {b3.hi:.3f}]) "
-                f"fails the blocking adversarial gate (T0 mean AUC {f(s3['auc_champ'], 2)} against the 0.70 limit). **The baseline fails the same gate**: the AUC is a property of the shared R1 input matrix, not of the model. "
-                "Both therefore fail; whether this blocks promotion is the owner's decision. On every performance criterion the champion beats the baseline "
-                f"(dIC = {f(s3['dcb']['delta'])} [CI90 {ci(s3['dcb']['ci90'])[1:-1]}], P(dIC>0) = {f(s3['dcb']['p'], 2)}).", ""]
-    out += ["Details per question follow; consensus, outcome, text, theme and portfolio answers are in each family section.", ""]
+        out += [
+            f"**Tactical 3M.** By the frozen rule the baseline {s3['ships']} ships because the 90/10 champion {s3['champion']} (mean IC {e3.value:.3f} [CI90 {e3.lo:.3f}, {e3.hi:.3f}], baseline {b3.value:.3f} [{b3.lo:.3f}, {b3.hi:.3f}]) "
+            f"fails the blocking adversarial gate (T0 mean AUC {f(s3['auc_champ'], 2)} against the 0.70 limit). **The baseline fails the same gate**: the AUC is a property of the shared R1 input matrix, not of the model. "
+            "Both therefore fail; whether this blocks promotion is the owner's decision. On every performance criterion the champion beats the baseline "
+            f"(dIC = {f(s3['dcb']['delta'])} [CI90 {ci(s3['dcb']['ci90'])[1:-1]}], P(dIC>0) = {f(s3['dcb']['p'], 2)}).",
+            "",
+        ]
+    out += [
+        "Details per question follow; consensus, outcome, text, theme and portfolio answers are in each family section.",
+        "",
+    ]
     for r in results:
         out += [r.md, ""]
     if s3:
         out += ["## MS2 diagnostics (not trials; N unchanged)", "", diagnostics_md(s3.get("_diag")), ""]
-    out += ["## (7) Holdout", "", f"The holdout is {'UNSEALED for: ' + ', '.join(holdout) if holdout else 'sealed'}. {holdout_text(holdout)}. "
-            "No holdout label was read for this report (every label read goes through `load_labels` on unsealed anchors). "
-            "`ideation holdout unseal` was NOT run: unsealing is irreversible and is awaiting explicit owner confirmation (commands in `docs/STATUS.md`). "
-            "`report research --holdout` refuses while sealed.", ""]
+    out += [
+        "## (7) Holdout",
+        "",
+        f"The holdout is {'UNSEALED for: ' + ', '.join(holdout) if holdout else 'sealed'}. {holdout_text(holdout)}. "
+        "No holdout label was read for this report (every label read goes through `load_labels` on unsealed anchors). "
+        "`ideation holdout unseal` was NOT run: unsealing is irreversible and is awaiting explicit owner confirmation (commands in `docs/STATUS.md`). "
+        "`report research --holdout` refuses while sealed.",
+        "",
+    ]
     out += ["## (8) Data and bias block (mandatory), per family", ""]
     for r in results:
-        out += [f"### {r.family} (N = {r.n_trials}; sealed/unsealed: {holdout_text(holdout)})", "", "```", r.bias_block, "```", ""]
+        out += [
+            f"### {r.family} (N = {r.n_trials}; sealed/unsealed: {holdout_text(holdout)})",
+            "",
+            "```",
+            r.bias_block,
+            "```",
+            "",
+        ]
     out += [DEVIATIONS_MD, CAVEATS_MD, OWNER_DECISIONS_MD]
     return "\n".join(out)
 
@@ -789,11 +1120,14 @@ def diagnostics_md(diag: dict[str, Any] | None) -> str:
     for m, d in ov.items():
         rows.append({"model": m, "raw IC": f(d["raw"]), "beta-neutral": f(d["res_B"]), "share kept": pc(d["res_B"] / d["raw"]), "beta+vol-neutral": f(d["res_BV"]),
                      "share kept (BV)": pc(d["res_BV"] / d["raw"]), "beta+vol+size+liquidity": f(d["res_BVLS"]), "share kept (BVLS)": pc(d["res_BVLS"] / d["raw"])})  # fmt: skip
-    return (RP.md(pd.DataFrame(rows)) + "\n\nSource: `tactical_ms2/DIAGNOSTICS.md` (138 anchors, nothing refitted). Reading: most of the IC survives beta/vol neutralisation, so it is not only a low-beta bet; "
-            "the timing of the IC (the 2018-19 peak, the 2020-21 weakness) is mostly beta/vol. A 1 to 4 session entry delay does not reduce the IC (reversal / bid-ask bounce is not the driver). "
-            "The signal is stronger in small, less liquid names (capacity limited) but remains in the most liquid third at lower strength. "
-            "Black-Litterman implication: the score correlates about -0.3 with beta and -0.45 with volatility, so a BL view built on the raw score would double-count the low-beta tilt already priced through the covariance/market leg "
-            "and would be an unhedged short-beta bet; express the views on the residual alpha or add beta/vol-neutrality constraints.")
+    return (
+        RP.md(pd.DataFrame(rows))
+        + "\n\nSource: `tactical_ms2/DIAGNOSTICS.md` (138 anchors, nothing refitted). Reading: most of the IC survives beta/vol neutralisation, so it is not only a low-beta bet; "
+        "the timing of the IC (the 2018-19 peak, the 2020-21 weakness) is mostly beta/vol. A 1 to 4 session entry delay does not reduce the IC (reversal / bid-ask bounce is not the driver). "
+        "The signal is stronger in small, less liquid names (capacity limited) but remains in the most liquid third at lower strength. "
+        "Black-Litterman implication: the score correlates about -0.3 with beta and -0.45 with volatility, so a BL view built on the raw score would double-count the low-beta tilt already priced through the covariance/market leg "
+        "and would be an unhedged short-beta bet; express the views on the residual alpha or add beta/vol-neutrality constraints."
+    )
 
 
 DEVIATIONS_MD = """## Pre-registration deviations and holdout-hygiene disclosures (recorded, not corrected)
@@ -904,14 +1238,22 @@ def build(settings: Any, families: list[str], *, snap: str | None = None, as_of:
         if holdout_report:
             need = [fam for fam in families if fam not in holdout]
             if need:
-                raise ReportRefused(f"--holdout refused: the holdout is still sealed for {need}; run `ideation holdout unseal` after the owner confirms")
-            raise ReportRefused("--holdout rendering is not implemented in MS3: the holdout is reported separately, once, after unsealing")
+                raise ReportRefused(
+                    f"--holdout refused: the holdout is still sealed for {need}; run `ideation holdout unseal` after the owner confirms"
+                )
+            raise ReportRefused(
+                "--holdout rendering is not implemented in MS3: the holdout is reported separately, once, after unsealing"
+            )
         ctx = Ctx(settings, conn, snap)
         results = []
         for fam in families:
             log(f"{fam}: building ({time.perf_counter() - t0:.0f} s)")
             r = family_section(ctx, fam, log)
-            diag = ST.read_json(settings.data_dir / "tactical_ms2" / "diagnostics_key.json") if fam == "tactical-3M" else None
+            diag = (
+                ST.read_json(settings.data_dir / "tactical_ms2" / "diagnostics_key.json")
+                if fam == "tactical-3M"
+                else None
+            )
             r.summary["_diag"] = diag
             results.append(r)
         text = render(results, holdout, as_of)

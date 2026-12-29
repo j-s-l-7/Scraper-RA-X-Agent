@@ -17,7 +17,9 @@ class UnsealRefused(RuntimeError):
     pass
 
 
-def unseal(conn: Any, family: str, champion_trial_id: int, baseline_trial_id: int | None, *, yes: bool, note: str = "") -> dict[str, Any]:
+def unseal(
+    conn: Any, family: str, champion_trial_id: int, baseline_trial_id: int | None, *, yes: bool, note: str = ""
+) -> dict[str, Any]:
     """Insert the family's unseal row. Refuses without ``yes``, for an unknown family, a trial of another family, or a
     second call. Run it inside a transaction you control in tests (a stray live call unseals the holdout)."""
     if not yes:
@@ -31,7 +33,9 @@ def unseal(conn: Any, family: str, champion_trial_id: int, baseline_trial_id: in
         if tid is None:
             hashes[label] = None
             continue
-        row = conn.execute("select family, config_hash, status from ideation.experiment_trial where trial_id = %s", (tid,)).fetchone()
+        row = conn.execute(
+            "select family, config_hash, status from ideation.experiment_trial where trial_id = %s", (tid,)
+        ).fetchone()
         if row is None or row[0] != family:
             raise UnsealRefused(f"{label} trial {tid} is not a trial of family {family!r}")
         if row[2] != "ok":

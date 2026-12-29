@@ -160,7 +160,9 @@ def kth_session_after(good: np.ndarray, anchor: Any, k: int) -> Any:
     return good[i].astype(object) if i < len(good) else None
 
 
-def lagged_returns(store: Any, universe: pd.DataFrame, anchors: list[Any], ks: tuple[int, ...] = (1, 2, 5)) -> pd.DataFrame:
+def lagged_returns(
+    store: Any, universe: pd.DataFrame, anchors: list[Any], ks: tuple[int, ...] = (1, 2, 5)
+) -> pd.DataFrame:
     """3M total return with entry at the close of the k-th good session after the anchor (first trade on or after it, as
     03 §C3), exit at the unchanged ``label_end``. In memory only: the stored labels and the DB are not touched.
     Columns: anchor, security_id, ret_s{k}, exit_s{k}. Only unsealed anchors are accepted."""
@@ -222,7 +224,9 @@ def bucket_table(df: pd.DataFrame, by: str, score: str = "score", ret: str = "re
     return pd.DataFrame(rows).T
 
 
-def feature_ic_table(df: pd.DataFrame, cols: list[str], priors: dict[str, Any], resid_col: str = "_res_B") -> pd.DataFrame:
+def feature_ic_table(
+    df: pd.DataFrame, cols: list[str], priors: dict[str, Any], resid_col: str = "_res_B"
+) -> pd.DataFrame:
     """Standalone rank IC of every raw feature vs the 3M return (and vs the beta-residual return), with sub-period means."""
     rows = {}
     yr = pd.to_datetime(pd.Series(sorted(df["anchor"].unique()))).dt.year.to_numpy()
@@ -252,7 +256,10 @@ def md(df: pd.DataFrame, fmt: str = ".4f") -> str:
     sep = "|" + "---|" * (len(df.columns) + 1)
     body = []
     for idx, r in df.iterrows():
-        cells = [f"{v:{fmt}}" if isinstance(v, (float, np.floating)) and not pd.isna(v) else ("" if pd.isna(v) else str(v)) for v in r]
+        cells = [
+            f"{v:{fmt}}" if isinstance(v, (float, np.floating)) and not pd.isna(v) else ("" if pd.isna(v) else str(v))
+            for v in r
+        ]
         body.append("| " + " | ".join([str(idx), *cells]) + " |")
     return "\n".join([head, sep, *body])
 
@@ -274,7 +281,9 @@ def load_scored(root: Path, members: list[str], raw: pd.DataFrame) -> dict[str, 
     for n in ("SCR_T0", "RIDGE_T0", "T_EW_SIGNPRIOR"):
         scores[n] = mem[n] if n in mem else one(n)
     r = raw[(raw["anchor"] >= COUNTED_START) & (raw["anchor"] <= COUNTED_END)]
-    scores["MOM_12_1"] = pd.DataFrame({"anchor": r["anchor"], "security_id": r["security_id"], "score": r["mom_12_1"].astype(float)})
+    scores["MOM_12_1"] = pd.DataFrame(
+        {"anchor": r["anchor"], "security_id": r["security_id"], "score": r["mom_12_1"].astype(float)}
+    )
     return scores
 
 
@@ -303,9 +312,13 @@ def run(settings: Any, snap: str, *, skip_lag: bool = False) -> tuple[str, dict[
     base_cols = ["anchor", "security_id", "ret_3m", *CTRL_COLS]
     rawc = raw[(raw["anchor"] >= COUNTED_START) & (raw["anchor"] <= COUNTED_END)]
     dfs = {m: s.merge(rawc[base_cols], on=["anchor", "security_id"], how="inner") for m, s in scored.items()}
-    lines = ["# MS2 diagnostics (not trials; do not count toward N; no retraining or selection)", "",
-             f"Snapshot {snap}; counted OOS 2014-01..2025-06; IC = mean per-anchor Spearman IC vs the 3M label; t = Newey-West lag {LAGS}. "
-             "Per-year t uses 12 overlapping observations and is only indicative.", ""]
+    lines = [
+        "# MS2 diagnostics (not trials; do not count toward N; no retraining or selection)",
+        "",
+        f"Snapshot {snap}; counted OOS 2014-01..2025-06; IC = mean per-anchor Spearman IC vs the 3M label; t = Newey-West lag {LAGS}. "
+        "Per-year t uses 12 overlapping observations and is only indicative.",
+        "",
+    ]
     key: dict[str, Any] = {}
 
     # reproduce headline
@@ -315,22 +328,41 @@ def run(settings: Any, snap: str, *, skip_lag: bool = False) -> tuple[str, dict[
     key["repro"] = rep["mean"].to_dict()
 
     # item 1
-    lines += ["## 1. Beta / vol neutralisation", "",
-              "Controls (PIT, trailing): beta_252 = daily OLS beta to the Nifty 500 over 252 sessions to the anchor (`features.technical`; "
-              "NaN -> 1, clipped to [-1, 3]); rvol_63; idio_vol; ln mcap_pit_cr; ln adv63. `res_X` = IC vs the 1/99-winsorised 3M return "
-              "residualised per anchor on B = beta, BV = beta+rvol+idio_vol, BVLS = BV+size+ADV. `sres_BVLS` = the score residualised on BVLS vs the raw "
-              "return. `wb_avg`/`wv_avg` = mean of the three within-beta / within-trailing-vol tercile ICs. Caveat: beta_252, rvol_63 and idio_vol are "
-              "themselves T0 inputs of the models, and daily beta of illiquid names is biased down (asynchronous trading), so beta partly proxies illiquidity.", ""]
+    lines += [
+        "## 1. Beta / vol neutralisation",
+        "",
+        "Controls (PIT, trailing): beta_252 = daily OLS beta to the Nifty 500 over 252 sessions to the anchor (`features.technical`; "
+        "NaN -> 1, clipped to [-1, 3]); rvol_63; idio_vol; ln mcap_pit_cr; ln adv63. `res_X` = IC vs the 1/99-winsorised 3M return "
+        "residualised per anchor on B = beta, BV = beta+rvol+idio_vol, BVLS = BV+size+ADV. `sres_BVLS` = the score residualised on BVLS vs the raw "
+        "return. `wb_avg`/`wv_avg` = mean of the three within-beta / within-trailing-vol tercile ICs. Caveat: beta_252, rvol_63 and idio_vol are "
+        "themselves T0 inputs of the models, and daily beta of illiquid names is biased down (asynchronous trading), so beta partly proxies illiquidity.",
+        "",
+    ]
     nic: dict[str, dict[str, pd.Series]] = {}
     for m in MODELS:
         nic[m] = neutral_ic_table(dfs[m])
     tab = pd.DataFrame({m: {v: summ(nic[m][v])["mean"] for v in VARIANTS} for m in MODELS})
     tt = pd.DataFrame({m: {v: summ(nic[m][v])["t"] for v in VARIANTS} for m in MODELS})
     surv = tab / tab.loc["raw"]
-    lines += ["### Overall mean IC", "", md(tab.T), "", "### Overall NW t", "", md(tt.T, ".2f"), "", "### Share of raw IC surviving", "", md(surv.T, ".2f"), ""]
+    lines += [
+        "### Overall mean IC",
+        "",
+        md(tab.T),
+        "",
+        "### Overall NW t",
+        "",
+        md(tt.T, ".2f"),
+        "",
+        "### Share of raw IC surviving",
+        "",
+        md(surv.T, ".2f"),
+        "",
+    ]
     key["overall"] = tab.to_dict()
     key["overall_t"] = tt.to_dict()
-    terc = pd.DataFrame({m: {f"{t}{k}": summ(nic[m][f"{t}{k}"])["mean"] for t in ("wb", "wv") for k in range(3)} for m in MODELS})
+    terc = pd.DataFrame(
+        {m: {f"{t}{k}": summ(nic[m][f"{t}{k}"])["mean"] for t in ("wb", "wv") for k in range(3)} for m in MODELS}
+    )
     lines += ["### Within-tercile mean IC (0 = lowest beta / vol)", "", md(terc.T), ""]
     for m in MODELS:
         yr = pd.concat({v: by_year(nic[m][v])["mean"] for v in VARIANTS}, axis=1)
@@ -346,31 +378,51 @@ def run(settings: Any, snap: str, *, skip_lag: bool = False) -> tuple[str, dict[
     ic_e = nic["ENS_RANKAVG_T"]["raw"]
     ic_b = nic["ENS_RANKAVG_T"]["res_BVLS"]
     yr_ex = ex.groupby(pd.to_datetime(ex.index).year).mean()
-    lines += ["### Exposure of the champion score and regime dependence", "",
-              md(yr_ex.assign(mkt_3m=mkt.groupby(pd.to_datetime(mkt.index).year).mean()), ".3f"), "",
-              f"Mean over anchors: corr(score, beta) {ex['corr_beta'].mean():.3f}, corr(score, rvol_63) {ex['corr_vol'].mean():.3f}, "
-              f"corr(score, ln mcap) {ex['corr_lnmcap'].mean():.3f}, corr(score, ln ADV) {ex['corr_lnadv'].mean():.3f}; mean beta(Q5) - beta(Q1) {ex['beta_q5_minus_q1'].mean():.3f}.", "",
-              f"Correlation of the per-anchor IC with the universe EW 3M return: raw {ic_e.corr(mkt):.3f}, BVLS-residual {ic_b.corr(mkt):.3f}. "
-              f"Raw IC when the EW 3M return is < 0 / >= 0: {ic_e[mkt < 0].mean():.4f} (n={int((mkt < 0).sum())}) / {ic_e[mkt >= 0].mean():.4f} (n={int((mkt >= 0).sum())}); "
-              f"BVLS-residual IC: {ic_b[mkt < 0].mean():.4f} / {ic_b[mkt >= 0].mean():.4f}.", ""]
-    key["exposure"] = {"corr_beta": float(ex["corr_beta"].mean()), "corr_vol": float(ex["corr_vol"].mean()),
-                       "corr_lnmcap": float(ex["corr_lnmcap"].mean()), "corr_lnadv": float(ex["corr_lnadv"].mean()),
-                       "ic_vs_mkt_corr": float(ic_e.corr(mkt)), "ic_bvls_vs_mkt_corr": float(ic_b.corr(mkt))}
+    lines += [
+        "### Exposure of the champion score and regime dependence",
+        "",
+        md(yr_ex.assign(mkt_3m=mkt.groupby(pd.to_datetime(mkt.index).year).mean()), ".3f"),
+        "",
+        f"Mean over anchors: corr(score, beta) {ex['corr_beta'].mean():.3f}, corr(score, rvol_63) {ex['corr_vol'].mean():.3f}, "
+        f"corr(score, ln mcap) {ex['corr_lnmcap'].mean():.3f}, corr(score, ln ADV) {ex['corr_lnadv'].mean():.3f}; mean beta(Q5) - beta(Q1) {ex['beta_q5_minus_q1'].mean():.3f}.",
+        "",
+        f"Correlation of the per-anchor IC with the universe EW 3M return: raw {ic_e.corr(mkt):.3f}, BVLS-residual {ic_b.corr(mkt):.3f}. "
+        f"Raw IC when the EW 3M return is < 0 / >= 0: {ic_e[mkt < 0].mean():.4f} (n={int((mkt < 0).sum())}) / {ic_e[mkt >= 0].mean():.4f} (n={int((mkt >= 0).sum())}); "
+        f"BVLS-residual IC: {ic_b[mkt < 0].mean():.4f} / {ic_b[mkt >= 0].mean():.4f}.",
+        "",
+    ]
+    key["exposure"] = {
+        "corr_beta": float(ex["corr_beta"].mean()),
+        "corr_vol": float(ex["corr_vol"].mean()),
+        "corr_lnmcap": float(ex["corr_lnmcap"].mean()),
+        "corr_lnadv": float(ex["corr_lnadv"].mean()),
+        "ic_vs_mkt_corr": float(ic_e.corr(mkt)),
+        "ic_bvls_vs_mkt_corr": float(ic_b.corr(mkt)),
+    }
 
     # item 2
     if not skip_lag:
-        lines += ["## 2. Entry-lag robustness", "",
-                  "Method: `labels.build.compute_labels` run in memory (nothing written) with `LabelSpec(entry_session = k-th good session after the anchor, "
-                  "label_end = the unchanged 03 C3 exit)`; the entry is the first trade on or after that session; k = 1 is the stored s1 baseline, k = 2 delays "
-                  "entry by 1 session, k = 5 by 4. The holding period shrinks by the delay. `early_s1_to_sk` = IC against the return earned between the s1 and s_k closes.", ""]
+        lines += [
+            "## 2. Entry-lag robustness",
+            "",
+            "Method: `labels.build.compute_labels` run in memory (nothing written) with `LabelSpec(entry_session = k-th good session after the anchor, "
+            "label_end = the unchanged 03 C3 exit)`; the entry is the first trade on or after that session; k = 1 is the stored s1 baseline, k = 2 delays "
+            "entry by 1 session, k = 5 by 4. The holding period shrinks by the delay. `early_s1_to_sk` = IC against the return earned between the s1 and s_k closes.",
+            "",
+        ]
         store = PitStore(settings.data_dir / "snapshots" / snap)
         uni2 = uni.copy()
         uni2["anchor"] = pd.to_datetime(uni2["anchor"]).dt.date
         anchors = sorted(rawc["anchor"].unique())
         lag = lagged_returns(store, uni2, anchors)
-        chk = rawc[["anchor", "security_id", "ret_3m"]].merge(lag[["anchor", "security_id", "ret_s1"]], on=["anchor", "security_id"])
+        chk = rawc[["anchor", "security_id", "ret_3m"]].merge(
+            lag[["anchor", "security_id", "ret_s1"]], on=["anchor", "security_id"]
+        )
         diff = (chk["ret_3m"] - chk["ret_s1"]).abs()
-        lines += [f"Validation: recomputed s1 vs stored label on {len(chk)} rows: max |diff| {diff.max():.2e}, rows differing > 1e-9: {int((diff > 1e-9).sum())}.", ""]
+        lines += [
+            f"Validation: recomputed s1 vs stored label on {len(chk)} rows: max |diff| {diff.max():.2e}, rows differing > 1e-9: {int((diff > 1e-9).sum())}.",
+            "",
+        ]
         key["lag_validation_maxdiff"] = float(diff.max())
         lt = {}
         lic: dict[str, dict[str, pd.Series]] = {}
@@ -379,12 +431,35 @@ def run(settings: Any, snap: str, *, skip_lag: bool = False) -> tuple[str, dict[
             lic[m] = entry_lag_table(d)
             lt[m] = {k: summ(v)["mean"] for k, v in lic[m].items()}
         ltab = pd.DataFrame(lt)
-        lines += ["### Mean IC by entry lag", "", md(ltab.T), "", "### NW t", "",
-                  md(pd.DataFrame({m: {k: summ(v)["t"] for k, v in lic[m].items()} for m in MODELS}).T, ".2f"), "",
-                  "### Share of s1 IC retained", "",
-                  md(pd.DataFrame({m: {"s2/s1": ltab.loc["raw_s2", m] / ltab.loc["raw_s1", m], "s5/s1": ltab.loc["raw_s5", m] / ltab.loc["raw_s1", m],
-                                       "bvls_s5/raw_s1": ltab.loc["bvls_s5", m] / ltab.loc["raw_s1", m]} for m in MODELS}).T, ".2f"), ""]
-        yl = pd.concat({k: by_year(lic["ENS_RANKAVG_T"][k])["mean"] for k in ("raw_s1", "raw_s2", "raw_s5", "bvls_s5")}, axis=1)
+        lines += [
+            "### Mean IC by entry lag",
+            "",
+            md(ltab.T),
+            "",
+            "### NW t",
+            "",
+            md(pd.DataFrame({m: {k: summ(v)["t"] for k, v in lic[m].items()} for m in MODELS}).T, ".2f"),
+            "",
+            "### Share of s1 IC retained",
+            "",
+            md(
+                pd.DataFrame(
+                    {
+                        m: {
+                            "s2/s1": ltab.loc["raw_s2", m] / ltab.loc["raw_s1", m],
+                            "s5/s1": ltab.loc["raw_s5", m] / ltab.loc["raw_s1", m],
+                            "bvls_s5/raw_s1": ltab.loc["bvls_s5", m] / ltab.loc["raw_s1", m],
+                        }
+                        for m in MODELS
+                    }
+                ).T,
+                ".2f",
+            ),
+            "",
+        ]
+        yl = pd.concat(
+            {k: by_year(lic["ENS_RANKAVG_T"][k])["mean"] for k in ("raw_s1", "raw_s2", "raw_s5", "bvls_s5")}, axis=1
+        )
         lines += ["### Per-year mean IC by entry lag: ENS_RANKAVG_T", "", md(yl.T, ".3f"), ""]
         key["lag"] = ltab.to_dict()
 
@@ -409,13 +484,23 @@ def run(settings: Any, snap: str, *, skip_lag: bool = False) -> tuple[str, dict[
         w = within_bucket_ic(dr, "score", "_r", by)
         for k in range(3):
             rbk[f"{by}:T{k + 1}"] = summ(w[f"b{k}"])["mean"]
-    lines += ["ENS_RANKAVG_T within-bucket IC against the BV-residual return (beta+vol removed): " + ", ".join(f"{k} {v:.4f}" for k, v in rbk.items()), ""]
+    lines += [
+        "ENS_RANKAVG_T within-bucket IC against the BV-residual return (beta+vol removed): "
+        + ", ".join(f"{k} {v:.4f}" for k, v in rbk.items()),
+        "",
+    ]
     key["buckets_resBV"] = rbk
     cols = panel.reg.names(sets=["tech"])
     f = add_controls(rawc.copy())
     f["_res_B"] = residualize(f, "ret_3m", CONTROLS["B"])
     ft = feature_ic_table(f, [c for c in cols if c in f.columns], panel.reg.priors())
-    lines += ["### Standalone IC of each T0 feature (raw value vs 3M return, all U_score_T rows, 2014-01..2025-06)", "",
-              "`prior` = registry sign (0 = none); `ic_resB` = IC against the beta-residual return.", "", md(ft), ""]
+    lines += [
+        "### Standalone IC of each T0 feature (raw value vs 3M return, all U_score_T rows, 2014-01..2025-06)",
+        "",
+        "`prior` = registry sign (0 = none); `ic_resB` = IC against the beta-residual return.",
+        "",
+        md(ft),
+        "",
+    ]
     key["features"] = ft[["ic", "nw_t"]].to_dict()
     return "\n".join(lines), key

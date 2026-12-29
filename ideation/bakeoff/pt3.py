@@ -50,7 +50,9 @@ def coverage_table(panel: Panel, subset: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def dsr_block(specs: list[TrialSpec], panels: dict[str, Panel], root: Path, res: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def dsr_block(
+    specs: list[TrialSpec], panels: dict[str, Panel], root: Path, res: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
     """Champion DSR at the pre-registered N and at the enlarged N; each PT3 trial's DSR at the enlarged N. The Sharpe pool
     is ``report.apply_family``'s rule: every non-text trial with >= 3 counted ICs (March trials included), so the champion's
     DSR at the pre-registered N must reproduce MS1-core's 0.813 (checked). The pool variance is reported with and without
@@ -65,7 +67,12 @@ def dsr_block(specs: list[TrialSpec], panels: dict[str, Panel], root: Path, res:
     arr = np.array([v for v in (RP.sharpe_of(s) for s in pool.values()) if v == v])
     n_all = len(specs)
     n_pre = n_preregistered(specs)  # registered, not fitted: a PT3 trial that failed or was skipped is still in N
-    out: dict[str, Any] = {"n_pre": n_pre, "n_all": n_all, "pool_size": len(arr), "var_pool": float(np.var(arr, ddof=1))}
+    out: dict[str, Any] = {
+        "n_pre": n_pre,
+        "n_all": n_all,
+        "pool_size": len(arr),
+        "var_pool": float(np.var(arr, ddof=1)),
+    }
     if CHAMPION in pool:
         for label, n in (("pre", n_pre), ("all", n_all)):
             r = dsr_mod.dsr_of_series(pool[CHAMPION], arr, n_trials=n)
@@ -85,7 +92,10 @@ def dsr_block(specs: list[TrialSpec], panels: dict[str, Panel], root: Path, res:
 
 def render(res: dict[str, dict[str, Any]], covs: dict[str, pd.DataFrame], dsr: dict[str, Any], snap_id: str) -> str:
     n = dsr["n_all"]
-    out = [f"# PT3: annual-report text and multi-call-trend 1Y challengers (family 1Y-june, N = {n}), snapshot {snap_id}", ""]
+    out = [
+        f"# PT3: annual-report text and multi-call-trend 1Y challengers (family 1Y-june, N = {n}), snapshot {snap_id}",
+        "",
+    ]
     out += [
         "Covered subset = names where the trial's feature block exists (annual: a visible quality-OK annual report with fy_end "
         "within 600 days; trend: at least 3 visible transcripts in the last 800 days), cut BEFORE the rank-gauss transform; "
@@ -108,7 +118,12 @@ def render(res: dict[str, dict[str, Any]], covs: dict[str, pd.DataFrame], dsr: d
                          "delta": TX.f(p["delta"]), "CI90": f"{TX.f(p['ci90'][0])} .. {TX.f(p['ci90'][1])}",
                          "CI95": f"{TX.f(p['ci95'][0])} .. {TX.f(p['ci95'][1])}", "P(delta>0)": TX.f(p["p_gt0"], 2),
                          "years better": f"{p['pos']}/{p['n']}"})  # fmt: skip
-    out += ["## Do the features help on covered names? (mean IC over the counted anchors 2020-2024)", "", RP.md(pd.DataFrame(rows)), ""]
+    out += [
+        "## Do the features help on covered names? (mean IC over the counted anchors 2020-2024)",
+        "",
+        RP.md(pd.DataFrame(rows)),
+        "",
+    ]
     out += [f"## Trial count and DSR (N: {dsr['n_pre']} pre-registered + {len(res)} PT3 = {n})", ""]
     if "champion_pre" in dsr:
         c0, c1 = dsr["champion_pre"], dsr["champion_all"]
@@ -117,11 +132,22 @@ def render(res: dict[str, dict[str, Any]], covs: dict[str, pd.DataFrame], dsr: d
                 f"Pool: {dsr['pool_size']} trials with >= 3 counted ICs (apply_family rule; reproduces MS1's 0.813: "
                 f"{dsr.get('champion_reproduces_ms1')}), variance of SR {TX.f(dsr['var_pool'], 4)} "
                 f"({TX.f(dsr['var_pool_with_pt3'], 4)} with the PT3 trials).", ""]  # fmt: skip
-    drows = [{"trial": tid, "SR(IC)": TX.f(v["sr"]), "SR0 at N": TX.f(v["sr0"]), "DSR (MS1 pool)": TX.f(v["dsr_pool"]),
-              "DSR (pool + PT3)": TX.f(v["dsr_pool_pt3"]), "n_obs": v["n_obs"]} for tid, v in dsr["trials"].items()]
+    drows = [
+        {
+            "trial": tid,
+            "SR(IC)": TX.f(v["sr"]),
+            "SR0 at N": TX.f(v["sr0"]),
+            "DSR (MS1 pool)": TX.f(v["dsr_pool"]),
+            "DSR (pool + PT3)": TX.f(v["dsr_pool_pt3"]),
+            "n_obs": v["n_obs"],
+        }
+        for tid, v in dsr["trials"].items()
+    ]
     out += [RP.md(pd.DataFrame(drows)), ""]
     for tid, r in res.items():
-        a = pd.DataFrame({"with features": r["ic_text"], "control": r["ic_ctrl"], "full model restricted": r["ic_full_restricted"]})
+        a = pd.DataFrame(
+            {"with features": r["ic_text"], "control": r["ic_ctrl"], "full model restricted": r["ic_full_restricted"]}
+        )
         a.index = [str(x.date()) + ("" if x in set(r["counted"]) else " (indicative)") for x in a.index]
         out += [f"### {tid}: IC by anchor", "", RP.md(a.round(3).reset_index().rename(columns={"index": "anchor"})), ""]
         fo = pd.DataFrame(r["folds"]).T.reset_index().rename(columns={"index": "test fold"})
@@ -164,7 +190,10 @@ def pt3_report(
                     {"champion": None, "pbo": None}, {}, {})  # fmt: skip
     print(f"PT3 report: {path} ({time.perf_counter() - t0:.0f} s)")
     for tid, r in res.items():
-        for key, lab in (("vs_full_restricted", "full-universe model on the same names"), ("vs_control", "matched control")):
+        for key, lab in (
+            ("vs_full_restricted", "full-universe model on the same names"),
+            ("vs_control", "matched control"),
+        ):
             p = r[key]
             print(f"{tid} vs {lab}: IC {p['ic_a']:.4f} vs {p['ic_b']:.4f}; delta {p['delta']:+.4f} "
                   f"CI90 [{p['ci90'][0]:+.4f}, {p['ci90'][1]:+.4f}] P(>0) {p['p_gt0']:.2f}")  # fmt: skip

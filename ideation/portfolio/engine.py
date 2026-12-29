@@ -81,16 +81,32 @@ def build_book(
         notes.append(f"only {len(ids)} eligible names for K={k}")
     mu = inp.mu.loc[ids]
     S = inp.Sigma.loc[ids, ids]
-    kw = dict(lam=prof["lambda"], beta=fr["beta"], beta_band=o["beta_band"], vol=fr["vol"], vol_neutral=o["wavg_vol_le_candidate_ew"])
+    kw = dict(
+        lam=prof["lambda"],
+        beta=fr["beta"],
+        beta_band=o["beta_band"],
+        vol=fr["vol"],
+        vol_neutral=o["wavg_vol_le_candidate_ew"],
+    )
     wprev = w_prev.reindex(ids).fillna(0.0) if w_prev is not None and len(w_prev) else None
-    first = bl.optimise(mu, S, cap=cap_i.loc[ids], w_prev=wprev, kappa=o["kappa_oneway"], turnover_cap=o["turnover_cap"] if wprev is not None else None, **kw)
+    first = bl.optimise(
+        mu,
+        S,
+        cap=cap_i.loc[ids],
+        w_prev=wprev,
+        kappa=o["kappa_oneway"],
+        turnover_cap=o["turnover_cap"] if wprev is not None else None,
+        **kw,
+    )
     top = list(first.w.sort_values(ascending=False).index[:k])
     cap_k = np.maximum(cap_i.loc[top], 1.0 / len(top) * 1.001)  # K names must be able to sum to 1
     second = bl.optimise(mu.loc[top], S.loc[top, top], cap=cap_k, w_prev=wprev.loc[top] if wprev is not None else None,
                          kappa=o["kappa_oneway"], turnover_cap=None, drop_below=o["drop_below"] if k > 8 else 0.0, **kw)  # fmt: skip
     wc = second.w[second.w > 0]
     price = fr.loc[wc.index, "price"].to_numpy(float)
-    al = alloc.allocate(wc.to_numpy(), price, capital, cap_eff, costs, lambda_cash=a["lambda_cash"], time_limit_s=a["milp_time_limit_s"])
+    al = alloc.allocate(
+        wc.to_numpy(), price, capital, cap_eff, costs, lambda_cash=a["lambda_cash"], time_limit_s=a["milp_time_limit_s"]
+    )
     held = al.shares > 0
     hid = list(wc.index[held])
     amount = pd.Series(al.amount[held], index=hid)
@@ -103,7 +119,11 @@ def build_book(
     vol_p = float(np.sqrt(wa.to_numpy() @ inp.Sigma.loc[hid, hid].to_numpy() @ wa.to_numpy())) if hid else 0.0
     beta_p = float((wa * fr.loc[hid, "beta"]).sum())
     gw = wa.groupby(fr.loc[hid, "group"]).sum() if hid else pd.Series(dtype=float)
-    warn = [f"sector {g}: {v:.0%} of capital (> {a['sector_warning']:.0%})" for g, v in gw.items() if v > a["sector_warning"]]
+    warn = [
+        f"sector {g}: {v:.0%} of capital (> {a['sector_warning']:.0%})"
+        for g, v in gw.items()
+        if v > a["sector_warning"]
+    ]
     if second.relaxed or first.relaxed:
         notes.append(f"beta band relaxed to {second.beta_band_used}")
     if al.status.startswith("infeasible"):
@@ -127,17 +147,28 @@ def build_book(
 def diversification_note(capital: float, n: int, eff_n: float, k: int, target: int, rt_pct: float) -> str:
     base = f"diversification at this capital: {n} names held, effective N = {eff_n:.1f} (profile target {target}, cardinality limit K = {k})"
     if k < target:
-        base += f"; K is limited by the minimum ticket (about Rs {capital / k:,.0f} per name), so single-name risk is high"
+        base += (
+            f"; K is limited by the minimum ticket (about Rs {capital / k:,.0f} per name), so single-name risk is high"
+        )
     return base + f"; est. round-trip cost {rt_pct:.2%} of capital"
 
 
-def view_sensitivity(frame: pd.DataFrame, rets: pd.DataFrame, cfg: dict[str, Any], ic: float, prof: dict[str, Any]) -> pd.DataFrame:
+def view_sensitivity(
+    frame: pd.DataFrame, rets: pd.DataFrame, cfg: dict[str, Any], ic: float, prof: dict[str, Any]
+) -> pd.DataFrame:
     """How much the views matter: per Omega setting, mean view weight, and L1 distance of the continuous weights to the
     no-view (Q = pi) weights. RF penalty both ways is included (default off)."""
     rows = []
     base = compute_bl(frame, rets, cfg, ic=0.0, omega_mode="c3")  # ic = 0 => Q = pi
     o = cfg["optimiser"]
-    kw = dict(lam=prof["lambda"], cap=prof["cap"] * 1.0, beta=frame["beta"], beta_band=o["beta_band"], vol=frame["vol"], vol_neutral=True)
+    kw = dict(
+        lam=prof["lambda"],
+        cap=prof["cap"] * 1.0,
+        beta=frame["beta"],
+        beta_band=o["beta_band"],
+        vol=frame["vol"],
+        vol_neutral=True,
+    )
     w0 = bl.optimise(base.mu, base.Sigma, **kw).w
     for mode, rfp in (("c1", False), ("c3", False), ("conformal", False), ("c3", True)):
         if mode == "conformal" and "band_sd" not in frame:

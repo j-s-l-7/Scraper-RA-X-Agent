@@ -17,8 +17,12 @@ from rich.console import Console
 
 from ideation.config import get_settings, load_methodology
 
-portfolio_app = typer.Typer(invoke_without_command=True, no_args_is_help=False, help="Black-Litterman model portfolio by capital tier (P7).")
-pick_app = typer.Typer(invoke_without_command=True, no_args_is_help=False, help="Single-stock pick for small capital (P7).")
+portfolio_app = typer.Typer(
+    invoke_without_command=True, no_args_is_help=False, help="Black-Litterman model portfolio by capital tier (P7)."
+)
+pick_app = typer.Typer(
+    invoke_without_command=True, no_args_is_help=False, help="Single-stock pick for small capital (P7)."
+)
 console = Console(width=None if sys.stdout.isatty() else 200)
 CAPITALS = (10_000, 100_000, 1_000_000)
 PICK_CAPITALS = (1_000, 5_000, 10_000)
@@ -84,7 +88,9 @@ def portfolio_cmd(
     capital: Annotated[int, typer.Option(help="10000 | 100000 | 1000000 (any positive amount works)")] = 1_000_000,
     profile: Annotated[str, typer.Option(help="conservative | balanced | growth | aggressive")] = "",
     omega: Annotated[str, typer.Option(help="c1 | c3 | conformal (default from config/profiles.yaml)")] = "",
-    rf_penalty: Annotated[bool | None, typer.Option("--rf-penalty/--no-rf-penalty", help="Digest 20/23 flag, default off.")] = None,
+    rf_penalty: Annotated[
+        bool | None, typer.Option("--rf-penalty/--no-rf-penalty", help="Digest 20/23 flag, default off.")
+    ] = None,
     force: Annotated[bool, typer.Option("--force", help="Recompute even if an identical run succeeded.")] = False,
 ) -> None:
     _threads()
@@ -118,7 +124,9 @@ def portfolio_cmd(
             if run.skipped:
                 console.print(f"skipped: identical portfolio run {run.record.stats} already ok (use --force)")
                 return
-            meta, cand, rets, inp, _ideas, _, pstats, as_of = prepare(conn, settings, cfg, omega=omega or None, rf_penalty=rf_penalty)
+            meta, cand, rets, inp, _ideas, _, pstats, as_of = prepare(
+                conn, settings, cfg, omega=omega or None, rf_penalty=rf_penalty
+            )
             book = engine.build_book(inp, capital, prof, cfg, costs, w_prev=prev[1] if prev else None)
             sens = engine.view_sensitivity(cand, rets, cfg, meta["ic_neutral"], prof)
             meta.update({"capital": capital, "profile": prof["name"], "run_id": run.run_id, "dp": costs["dp_charge_per_scrip_sell_inr"],
@@ -184,7 +192,9 @@ def pick_cmd(
             if run.skipped:
                 console.print(f"skipped: identical pick run {run.record.stats} already ok (use --force)")
                 return
-            meta, cand, _rets, inp, ideas, _, pstats, as_of = prepare(conn, settings, cfg, omega=omega or None, rf_penalty=rf_penalty)
+            meta, cand, _rets, inp, ideas, _, pstats, as_of = prepare(
+                conn, settings, cfg, omega=omega or None, rf_penalty=rf_penalty
+            )
             fr = cand.join(ideas.set_index("company_id")[["conviction", "lo", "alpha", "hi", "risks", "invalidation", "thesis"]]
                            .rename(columns={"flags": "iflags"}), how="left")  # fmt: skip
             fr["conviction"] = fr["conviction"].fillna("Low")
@@ -206,7 +216,9 @@ def pick_cmd(
                                      "(mu-Rf)/sigma": d["score"].map(lambda x: f"{x:.2f}"), "beta": d["beta"].map(lambda x: f"{x:.2f}"),
                                      "BL rank": d["rank"]})  # fmt: skip
             store = predicted_store(settings, pstats)
-            etf = pk.etf_alternative(L.etf_quotes(store.as_of(as_of, record=False), cfg["pick"]["etf_symbols"]), capital, cfg["pick"], costs)
+            etf = pk.etf_alternative(
+                L.etf_quotes(store.as_of(as_of, record=False), cfg["pick"]["etf_symbols"]), capital, cfg["pick"], costs
+            )
             res = {"rows": rows, "diag": diag, "etf": etf, "concentration_warning": pk.CONCENTRATION_WARNING,
                    "backtest": persist.latest_pick_backtest(conn, capital)}  # fmt: skip
             meta.update({"capital": capital, "run_id": run.run_id, "rf": cfg["bl"]["rf"]})
@@ -226,7 +238,11 @@ def pick_cmd(
                                               metrics, hold, None, None)  # fmt: skip
             run.stats.update({"portfolio_id": pid, "pick": rows[0]["symbol"] if rows else None, "report": str(out),
                               "seconds": round(time.perf_counter() - t0, 1)})  # fmt: skip
-    console.print(f"[green]pick ok[/green] run {run.run_id}: " + (", ".join(f"{r['symbol']} x{int(r['shares'])}" for r in rows) or "no eligible stock") + f"\n  {out}")
+    console.print(
+        f"[green]pick ok[/green] run {run.run_id}: "
+        + (", ".join(f"{r['symbol']} x{int(r['shares'])}" for r in rows) or "no eligible stock")
+        + f"\n  {out}"
+    )
 
 
 _ = np

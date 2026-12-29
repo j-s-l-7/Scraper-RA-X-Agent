@@ -31,7 +31,12 @@ def estimate_cov(
     X = rets[long_].dropna(how="any") if long_ else rets.iloc[:0]
     if len(X) < min_obs:  # not enough common sessions: fill gaps with 0 (documented) rather than dropping names
         X = rets[long_].fillna(0.0)
-    diag: dict[str, Any] = {"n_names": len(names), "n_long": len(long_), "n_short_structured": len(short), "T": int(len(X))}
+    diag: dict[str, Any] = {
+        "n_names": len(names),
+        "n_long": len(long_),
+        "n_short_structured": len(short),
+        "T": int(len(X)),
+    }
     cands = {}
     for nm, est in (("ledoit_wolf", LedoitWolf()), ("oas", OAS())):
         cov = est.fit(X.to_numpy()).covariance_ * ann
@@ -40,7 +45,9 @@ def estimate_cov(
     pick = min(conds, key=lambda k: conds[k])
     S = pd.DataFrame(0.0, index=names, columns=names)
     S.loc[long_, long_] = cands[pick]
-    sig_m2 = float(np.nanmedian(np.diag(cands[pick]) / np.maximum(beta[long_].to_numpy() ** 2, 0.04))) if long_ else 0.04
+    sig_m2 = (
+        float(np.nanmedian(np.diag(cands[pick]) / np.maximum(beta[long_].to_numpy() ** 2, 0.04))) if long_ else 0.04
+    )
     sig_m2 = min(max(sig_m2, 0.01), 0.09)  # market variance from the long names, clipped to 10%..30% vol
     if short:
         b = beta.reindex(names).fillna(1.0).to_numpy()
@@ -106,7 +113,9 @@ def apply_rf_penalty(q: pd.Series, p_raw: pd.Series, enabled: bool, threshold: f
     return out
 
 
-def posterior(pi: pd.Series, Sigma: pd.DataFrame, q: pd.Series, omega: pd.Series, tau: float) -> tuple[pd.Series, pd.DataFrame]:
+def posterior(
+    pi: pd.Series, Sigma: pd.DataFrame, q: pd.Series, omega: pd.Series, tau: float
+) -> tuple[pd.Series, pd.DataFrame]:
     """P = I. mu = pi + tau S (tau S + Omega)^-1 (Q - pi); Var = [(tau S)^-1 + Omega^-1]^-1 (Woodbury form)."""
     S = Sigma.to_numpy()
     tS = tau * S
@@ -142,8 +151,12 @@ def optimise(
     S = Sigma.reindex(index=names, columns=names).to_numpy()
     S = (S + S.T) / 2
     L = np.linalg.cholesky(S + 1e-10 * np.eye(n))
-    wp = (w_prev.reindex(names).fillna(0.0).to_numpy() if w_prev is not None else None)
-    bands = [beta_band, beta_band and beta_band + 0.10, beta_band and beta_band + 0.25, None] if beta is not None and beta_band else [None]
+    wp = w_prev.reindex(names).fillna(0.0).to_numpy() if w_prev is not None else None
+    bands = (
+        [beta_band, beta_band and beta_band + 0.10, beta_band and beta_band + 0.25, None]
+        if beta is not None and beta_band
+        else [None]
+    )
     last = ("infeasible", None)
     for k, band in enumerate(bands):
         w = cp.Variable(n)

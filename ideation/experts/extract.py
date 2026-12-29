@@ -164,7 +164,11 @@ def parse_reply(reply: dict[str, Any]) -> tuple[list[dict[str, Any]], int, int]:
     if not isinstance(items, list):
         raise ExtractionError("items is not a list")
     usage = reply.get("usage") or {}
-    return [validate_item(i) for i in items], int(usage.get("prompt_tokens") or 0), int(usage.get("completion_tokens") or 0)
+    return (
+        [validate_item(i) for i in items],
+        int(usage.get("prompt_tokens") or 0),
+        int(usage.get("completion_tokens") or 0),
+    )
 
 
 def extract_one(post: Post, cfg: ExtractionCfg, key: str, transport: Transport,

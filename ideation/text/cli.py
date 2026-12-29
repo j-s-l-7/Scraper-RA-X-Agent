@@ -121,8 +121,12 @@ def extract_cmd(
 def annual_cmd(
     workers: Annotated[int, typer.Option(help="Worker processes.")] = 4,
     no_cache: Annotated[bool, typer.Option("--no-cache", help="Ignore and rebuild the extraction cache.")] = False,
-    limit: Annotated[int | None, typer.Option(help="Smoke test: first N deduped reports; writes no output file.")] = None,
-    lag: Annotated[int, typer.Option(help="Fixed availability lag after the fiscal-year end (days).")] = annual.AVAIL_LAG_DAYS,
+    limit: Annotated[
+        int | None, typer.Option(help="Smoke test: first N deduped reports; writes no output file.")
+    ] = None,
+    lag: Annotated[
+        int, typer.Option(help="Fixed availability lag after the fiscal-year end (days).")
+    ] = annual.AVAIL_LAG_DAYS,
 ) -> None:
     """PT3: extract annual-report sections and features (LEX_AR_V1), parse availability, write the parquet."""
     settings = get_settings()

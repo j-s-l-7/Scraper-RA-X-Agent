@@ -26,6 +26,7 @@ app.add_typer(lab_app, name="lab")
 
 def _register_subapps() -> None:
     from ideation.bakeoff.cli import backtest_app, train_cmd
+    from ideation.chat.cli import ask_cmd
     from ideation.experts.cli import app as experts_app
     from ideation.features.cli import app as features_app
     from ideation.features.tech_cli import app as features_tech_app
@@ -44,6 +45,7 @@ def _register_subapps() -> None:
     from ideation.tools.cli import market_status_cmd, tax_cmd
     from ideation.universe.cli import app as universe_app
 
+    app.command("ask")(ask_cmd)
     app.add_typer(universe_app, name="universe")
     app.add_typer(labels_app, name="labels")
     app.add_typer(text_app, name="text")

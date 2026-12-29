@@ -230,13 +230,14 @@ class LlmClient:
     def worst_case(self, chars: int, max_tokens: int) -> float:
         return max(self.usd(p.model, tokens_of(chars), max_tokens) for p in self.providers)
 
-    def spent_month(self) -> float:
+    def spent_month(self, task: str = "") -> float:
+        """This month's cost, of one task when named."""
         month, total = f"{self.now():%Y-%m}", 0.0
         log = self.dir / "usage.jsonl"
         if log.is_file():
             for line in log.read_text(encoding="utf-8").splitlines():
                 r = json.loads(line)
-                if r["at"].startswith(month):
+                if r["at"].startswith(month) and task in ("", r["task"]):
                     total += r["usd"]
         return total
 

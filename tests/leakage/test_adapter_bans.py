@@ -110,6 +110,7 @@ def test_every_named_query_is_backtest_safe_or_live_tooling() -> None:
         "agent_snapshots",
         "agent_valuation",
         "agent_vendor",
+        "market_fpi_daily",
     }
     snapshot_only = {"earnings_vendor_full"}
     named = {v.name for v in vars(Q).values() if isinstance(v, NamedQuery)}

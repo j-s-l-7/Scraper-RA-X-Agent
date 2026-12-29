@@ -80,6 +80,10 @@ class Settings(BaseSettings):
     llm_max_usd_run: float = Field(default=5.0, ge=0)
     """Hard cap per command. A call that could exceed it is not sent; the rule-based path is used instead."""
     llm_max_usd_month: float = Field(default=20.0, ge=0)
+    llm_chat_usd_month: float = Field(default=6.0, ge=0)
+    """The chat's share of the month; the rest is kept for the weekly packs."""
+    world_api: str = "http://127.0.0.1:8000/api"
+    """The dissertation project's country database, on this computer only."""
     llm_price_in_per_mtok: float | None = None
     llm_price_out_per_mtok: float | None = None
     """Override the list prices in ``ideation/llm/client.py`` (USD per million tokens)."""

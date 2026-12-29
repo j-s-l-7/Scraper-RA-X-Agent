@@ -33,7 +33,6 @@ def _threads() -> None:
 
 def prepare(conn: Any, settings: Any, cfg: dict[str, Any], *, omega: str | None, rf_penalty: bool | None):
     """Shared live inputs. Returns (meta, frame, rets, inp, ideas, pred_run, pstats, ic)."""
-    from ideation.pit.contract import PitStore
     from ideation.portfolio import engine
     from ideation.portfolio import live as L
     from ideation.predict.persist import read_predictions
@@ -53,7 +52,7 @@ def prepare(conn: Any, settings: Any, cfg: dict[str, Any], *, omega: str | None,
     cand = L.candidates(pred, cfg, ideas_cfg, ideas_longs=[int(c) for c in ideas["company_id"]])
     ic_raw, trial_id, ic_anchors = L.trial_ic(conn, "1Y-june", "P1_COMP_EW")
     ic_n = max(ic_raw, 0.0) * cfg["bl"]["ic_retention"]
-    store = PitStore(PitStore.latest(settings.data_dir).snapshot_dir, mode="live")
+    store = predicted_store(settings, pstats)
     view = store.as_of(as_of, record=False)
     rets = L.log_returns(view, cfg["bl"]["cov_sessions"], [int(s) for s in cand["security_id"]])
     rets.columns = [int(cand.index[cand["security_id"] == c][0]) for c in rets.columns]
@@ -64,6 +63,14 @@ def prepare(conn: Any, settings: Any, cfg: dict[str, Any], *, omega: str | None,
             "omega_mode": inp.params["omega_mode"], "rf_penalty": inp.params["rf_penalty"], "mean_view_weight": float(inp.view_weight.mean()),
             "trial_id": trial_id, "cov": inp.cov_diag, "n_candidates": len(cand)}  # fmt: skip
     return meta, cand, rets, inp, ideas, pred_run, pstats, as_of
+
+
+def predicted_store(settings: Any, pstats: dict[str, Any]) -> Any:
+    """The snapshot the predict run scored. A newer snapshot may exist by now; mixing the two would pair old scores with
+    new security ids and prices."""
+    from ideation.pit.contract import PitStore
+
+    return PitStore(settings.data_dir / "snapshots" / str(pstats["snap_id"]), mode="live")
 
 
 def latest_predict(conn: Any):
@@ -151,7 +158,6 @@ def pick_cmd(
     _threads()
     from ideation.db.writer import Writer
     from ideation.logs import setup_logging
-    from ideation.pit.contract import PitStore
     from ideation.portfolio import live as L
     from ideation.portfolio import persist, render
     from ideation.portfolio import pick as pk
@@ -199,7 +205,7 @@ def pick_cmd(
                 diag = pd.DataFrame({"Symbol": d["symbol"], "alpha/sigma": d["alpha_per_sigma"].map(lambda x: f"{x:.2f}"),
                                      "(mu-Rf)/sigma": d["score"].map(lambda x: f"{x:.2f}"), "beta": d["beta"].map(lambda x: f"{x:.2f}"),
                                      "BL rank": d["rank"]})  # fmt: skip
-            store = PitStore(PitStore.latest(settings.data_dir).snapshot_dir, mode="live")
+            store = predicted_store(settings, pstats)
             etf = pk.etf_alternative(L.etf_quotes(store.as_of(as_of, record=False), cfg["pick"]["etf_symbols"]), capital, cfg["pick"], costs)
             res = {"rows": rows, "diag": diag, "etf": etf, "concentration_warning": pk.CONCENTRATION_WARNING,
                    "backtest": persist.latest_pick_backtest(conn, capital)}  # fmt: skip

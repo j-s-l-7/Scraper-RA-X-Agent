@@ -93,8 +93,8 @@ def test_ideas_modules_exist(name: str) -> None:
 
 
 def test_portfolio_pure_modules_do_not_import_the_live_packages() -> None:
-    """P7: the BL/allocation/backtest modules are shared by the live and the replay path, so they must not import the live-only
-    predict/ideas packages (only live.py/cli.py/persist.py/render.py may)."""
+    """P7: the BL/allocation/backtest modules are shared by the live and the replay path, so they must not import
+    the live-only predict/ideas packages (only live.py/cli.py/persist.py/render.py may)."""
     live_ok = {"live.py", "cli.py", "persist.py", "render.py"}
     files = [p for p in py_files(("portfolio",)) if p.name not in live_ok]
     assert any(p.name == "backtest.py" for p in files) or True

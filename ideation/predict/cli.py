@@ -47,7 +47,7 @@ def predict_cmd(
     from ideation.db.writer import Writer
     from ideation.logs import setup_logging
     from ideation.predict import cal as calmod
-    from ideation.predict import challenger, live, persist, score
+    from ideation.predict import challenger, live, persist, reference, score
     from ideation.predict.assemble import assemble
     from ideation.report import store as rstore
     from ideation.runs import RunRegistry
@@ -67,9 +67,11 @@ def predict_cmd(
     specs = {h: {s.trial_id: s for s in load_family(SHIPPED[h][0], settings.config_dir)} for h in horizons}
     params = {"horizons": list(horizons), "ens": bool(ens and "3M" in horizons), "derived": store.derived_sha(),
               "models": {h: [specs[h][SHIPPED[h][1]].config_hash, specs[h][SHIPPED[h][2]].config_hash] for h in horizons}}  # fmt: skip
-    out_dir = settings.data_dir / "outputs" / snap.snap_id
     t0 = time.perf_counter()
-    with Writer.from_settings(settings).connect() as conn:  # noqa: SIM117
+    with Writer.from_settings(settings).connect() as conn:
+        # Training reference (OOD guard, challenger refit): the frozen research outputs, never the live snapshot's.
+        ref_snap, out_dir = reference.research_outputs(conn, settings.data_dir)
+        params["reference_snap"] = ref_snap
         with RunRegistry(conn).track("predict", config_hash=meth.config_hash, as_of=anchor, snap_id=snap.snap_id,
                                      params=params, force=force) as run:  # fmt: skip
             if run.skipped:
@@ -77,7 +79,8 @@ def predict_cmd(
                 return
             ld = live.build_live(store, reg, ucfg, anchor)
             info = live.security_info(ld)
-            stats: dict[str, Any] = {"as_of": str(anchor), "snap_id": snap.snap_id, "regime": ld.tech.labels,
+            stats: dict[str, Any] = {"as_of": str(anchor), "snap_id": snap.snap_id, "reference_snap": ref_snap,
+                                     "regime": ld.tech.labels,
                                      "build_s": round(time.perf_counter() - t0, 1), "horizons": {}}  # fmt: skip
             n_rows = 0
             for h in horizons:

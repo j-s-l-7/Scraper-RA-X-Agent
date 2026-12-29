@@ -11,3 +11,8 @@ gst: 0.18                         # on brokerage + exchange + SEBI
 dp_charge_per_scrip_sell_inr: 15.93
 research_cost_bps_per_side: 12    # the dossier's research cost (C12), shown alongside
 rf_annual: 0.07                   # risk-free used for Sharpe/Sortino/Treynor
+
+# P7 additions (03 §D1.2, D1.3). Keys only added; the MS3 portfolio rows ignore them.
+max_fixed_cost_pct: 0.01          # fixed per-scrip sell cost may be at most this share of a position => min_ticket
+min_ticket_floor_inr: 1000        # absolute floor of the minimum position size
+brokerage_applies_to: both        # per-order brokerage is charged on buys and sells when brokerage_per_order_inr > 0

@@ -74,6 +74,8 @@ ignore = [
 # (time x security) panel arrays: T, L, R, V are the house names
 "ideation/regime/**" = ["N803", "N806"]
 "ideation/features/{technical,events}.py" = ["N803", "N806"]
+# BL notation: S (Sigma), A (constraint matrix), L (Cholesky), X, R
+"ideation/portfolio/**" = ["E741", "N803", "N806", "E501", "RUF046", "SIM401"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["ideation"]

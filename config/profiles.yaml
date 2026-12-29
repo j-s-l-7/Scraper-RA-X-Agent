@@ -1,0 +1,57 @@
+# P7 profiles (01 §6.7, 03 A6) and BL / optimiser / allocation settings. Dossier ranges, user-tunable.
+# No model was promoted (05 §10.3): views are small by construction; every output carries that label.
+default_profile: balanced
+profiles:
+  conservative: {lambda: 4.0, cap: 0.05, stop_loss: 0.20, target_names: 28, names_range: [25, 30], tactical_sleeve: 0.00}
+  balanced:     {lambda: 2.5, cap: 0.08, stop_loss: 0.25, target_names: 22, names_range: [18, 25], tactical_sleeve: 0.10}
+  growth:       {lambda: 1.5, cap: 0.12, stop_loss: 0.30, target_names: 15, names_range: [12, 18], tactical_sleeve: 0.20}
+  aggressive:   {lambda: 1.0, cap: 0.20, stop_loss: 0.40, target_names: 10, names_range: [8, 12], tactical_sleeve: 0.30}
+bl:
+  tau: 0.05
+  rf: 0.07                    # annual; E[Rm] = 12% => ERP 5%
+  erp: 0.05
+  beta_clip: [0.2, 2.0]
+  # Views are built on the beta/vol/size/ADV-NEUTRAL rank (neutral_p_bvls), never on the raw tilted score:
+  #   alpha_i = IC_neutral * sigma_i * Phi^-1(neutral_p_i)   (Grinold), IC_neutral = retention * mean OOS IC (counted, unsealed)
+  ic_retention: 0.85          # MS2 diagnostics: 85-93% of the IC survives beta/vol neutralisation (lower end used)
+  ic_fallback: 0.03           # used by the backtest when no earlier counted OOS anchor exists (the 02 gate level)
+  alpha_cap: 0.15             # |alpha| ceiling, annual
+  omega_mode: c3              # c1 (spec, tau*sigma^2/c_i) | c3 (He-Litterman, 3x) | conformal (band width / 2.563)^2
+  omega_c_default: 3
+  conformal_z80: 1.2816
+  rf_penalty: false           # digest 20/23: when true, a name whose RAW percentile p < rf_penalty_p gets Q = min(Q, 0) (negative return view). Default off, tested both ways.
+  rf_penalty_p: 0.18
+  cov_min_obs: 120
+  cov_sessions: 252
+  ridge: 1.0e-5
+optimiser:
+  kappa_oneway: 0.0012        # 12 bps one-way turnover penalty
+  turnover_cap: 0.60          # one-way, only when w_prev exists
+  drop_below: 0.01            # post-pass: drop w < 1% and re-solve once
+  candidates_neutral_top: 40  # top names by NEUTRAL rank (selection by raw score would reintroduce the tilt)
+  candidates_idea_longs: true # union with the 1Y long ideas
+  beta_band: 0.15             # |beta_p - 1| <= band (neutrality constraint); relaxed stepwise if infeasible
+  wavg_vol_le_candidate_ew: true  # weighted-average vol <= EW average vol of the candidates (vol neutrality)
+  liquidity_adv_fraction: 0.25    # position value <= 25% of one day of ADV20 traded value
+  cap_slack: 1.25             # cap_eff = max(profile cap, min_ticket/C, cap_slack/K): small tiers need larger caps (deviation, recorded)
+allocation:
+  lambda_cash: 0.1            # MILP: min sum|n p - w C| + lambda_cash * cash
+  milp_time_limit_s: 60
+  sector_warning: 0.35        # warn when one industry group exceeds this weight
+pick:
+  min_conviction: Medium
+  min_adv20_cr: 2.0
+  runners_up: 2
+  cash_residue_pref: 0.20     # tie-break: prefer <= 20% uninvested
+  rank_tie_band: 0.05         # (mu - rf)/sigma within this band counts as a tie for the cash/liquidity tie-break
+  etf_symbols: [NIFTYBEES, NIFTYIETF, SETFNIF50, HDFCNIFTY, MONIFTY500]  # Nifty 50 / Nifty 500 index ETFs seen in bhav (verified 2026-11); informational; kept only if in bhav and liquid
+  etf_expense_ratio_pct: {}   # optional, user-supplied (not in the lake); when empty 'cheapest' = lowest round-trip cost % at the capital, then deepest ADV
+  etf_min_adv_cr: 1.0
+backtest:
+  kinds: [portfolio, pick]
+  anchors: [2020, 2021, 2022, 2023, 2024]   # counted unsealed June anchors of the shipped 1Y trial
+  bootstrap_draws: 2000
+  bootstrap_block_months: 3
+  null_draws: 500             # random-eligible-stock null draws per anchor (pick) / random portfolios (portfolio)
+  seed: 7
+  pick_eligible_p: 0.90       # approximates conviction >= Medium (rank.conviction: Medium p >= 0.90); flags/OOD not reconstructible

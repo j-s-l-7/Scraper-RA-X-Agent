@@ -60,6 +60,11 @@ HOLIDAYS_2027 = {
 }
 CALENDAR_END = date(2027, 12, 31)
 RUN_OUT = f"The trading calendar has run out: nothing is loaded after {CALENDAR_END}."
+NO_TIMINGS = f"Session timings before {EARLIER_FROM} are not loaded."
+ASSUMED_TIMES = (
+    f"Only the closing auction times are sourced for {EARLIER_FROM} to {CURRENT_FROM - timedelta(days=1)}; "
+    "the other times are assumed to match the later timetable."
+)
 NOT_LOADED = "Holiday calendar not loaded for this date; a weekday is treated as probably open."
 
 
@@ -127,19 +132,21 @@ def _timetable(d: date) -> Timetable | None:
     return EARLIER if d >= EARLIER_FROM else None
 
 
-def _next_at(now: datetime, field: str, sessions: Collection[date] | None) -> tuple[datetime | None, bool]:
-    """Next ``open`` or ``close`` after ``now``, and whether that day is known to trade."""
+def _next_at(now: datetime, field: str, sessions: Collection[date] | None) -> tuple[datetime | None, bool, str]:
+    """Next ``open`` or ``close`` after ``now``, whether that day is known to trade, and why there is none."""
     d = now.date()
     try:
         while True:
             day, hours = _day(d, sessions), _timetable(d)
-            if day.trades and hours:
+            if day.trades:
+                if hours is None:  # a later day with timings would not be the next one
+                    return None, False, NO_TIMINGS
                 at = datetime.combine(d, getattr(hours, field), tzinfo=IST)
                 if at > now:
-                    return at, day.known
+                    return at, day.known, ""
             d += timedelta(days=1)
-    except CalendarError:
-        return None, False
+    except CalendarError as e:
+        return None, False, str(e)
 
 
 def _phase(t: time, h: Timetable) -> tuple[str, str]:
@@ -178,19 +185,17 @@ def status(now: datetime, sessions: Collection[date] | None = None) -> MarketSta
     except CalendarError as e:
         return MarketStatus("unknown", now, None, None, str(e), False, list(SOURCES))
 
-    next_open, open_known = _next_at(now, "open", sessions)
-    next_close, close_known = _next_at(now, "close", sessions)
+    next_open, open_known, no_open = _next_at(now, "open", sessions)
+    next_close, close_known, no_close = _next_at(now, "close", sessions)
     hours = _timetable(now.date())
     if not day.trades:
         state, reason = day.closed_state, day.why
     elif hours is None:
-        state, reason = "unknown", f"Session timings before {EARLIER_FROM} are not loaded."
+        state, reason = "unknown", NO_TIMINGS
     else:
         state, reason = _phase(now.time(), hours)
 
     loaded = day.known and (next_open is None or open_known) and (next_close is None or close_known)
-    if not loaded:
-        reason += f" {NOT_LOADED}"
-    if next_open is None or next_close is None:
-        reason += f" {RUN_OUT}"
+    notes = [reason, ASSUMED_TIMES if hours is EARLIER else "", "" if loaded else NOT_LOADED, no_open, no_close]
+    reason = " ".join(dict.fromkeys(n for n in notes if n))
     return MarketStatus(state, now, next_open, next_close, reason, loaded, list(SOURCES))

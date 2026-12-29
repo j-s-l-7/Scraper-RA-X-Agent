@@ -96,9 +96,17 @@ def test_past_2026_dates_are_checked_against_sessions() -> None:
     assert next_session(date(2026, 2, 2), sessions) == date(2026, 2, 4)
 
 
-def test_timings_before_august_2026_are_unknown() -> None:
-    s = status(at("2026-07-31", "10:00"))
-    assert (s.state, s.next_open) == ("unknown", at("2026-08-03", "09:15"))
+@pytest.mark.parametrize("day", ["2026-07-28", "2026-07-31"])
+def test_timings_before_august_2026_are_unknown(day: str) -> None:
+    s = status(at(day, "10:00"))
+    assert (s.state, s.next_open, s.next_close) == ("unknown", None, None)
+    assert s.reason.count("timings before 2026-08-03") == 1
+    assert "run out" not in s.reason
+
+
+def test_assumed_earlier_times_are_labelled() -> None:
+    assert "assumed" in status(at("2026-12-04", "15:50")).reason
+    assert "assumed" not in status(at("2026-12-07", "15:50")).reason
 
 
 def test_calendar_runs_out() -> None:

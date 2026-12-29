@@ -32,7 +32,7 @@ FOCUS: tuple[tuple[str, tuple[str, ...]], ...] = (
     (r"technical|chart|trend|rsi|macd|bollinger|moving average|momentum|support|resistance|breakout", ("tech",)),
     (r"peer|compet|rival|versus its|against its|sector|industry", ("peers", "sector")),
     (
-        r"management|guidance|said|concall|call|commentary|presentation|annual report|filing|auditor|strategy",
+        r"management|guidance|said|concall|(?<!put )(?<!put-)call(?! options?)|commentary|presentation|annual report|filing|auditor|strategy",
         ("filings",),
     ),
     (r"catalyst|dividend|results? date|next results|upcoming", ("ev",)),

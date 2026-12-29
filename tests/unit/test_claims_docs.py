@@ -178,7 +178,7 @@ def test_the_section_reports_the_cut_the_auditor_and_the_gaps(tmp_path: Path):
 
     seen.clear()
     again = section.build_filings(catalog(), counting, date(2026, 9, 30), cache_dir=tmp_path)
-    assert seen == ["gone"]  # only the unreadable file is retried
+    assert set(seen) == {"gone"}  # only the unreadable file is retried
     assert again.quotes == s.quotes and again.tables[0].rows == table.rows
 
 

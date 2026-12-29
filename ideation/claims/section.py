@@ -17,10 +17,12 @@ from pathlib import Path
 from typing import Any
 
 from ideation.agents.facts import Gap, Quote, Section, Table, is_missing
-from ideation.claims import annual, presentation
+from ideation.claims import annual, presentation, storyline
 from ideation.claims import changes as C
 from ideation.claims import guidance as G
 from ideation.claims import llm as L
+from ideation.claims import promises as P
+from ideation.claims import record as R
 from ideation.claims import topics as T
 from ideation.claims.pages import PageIndex, Pages
 from ideation.claims.speakers import split_turns
@@ -256,12 +258,34 @@ def _label_of(company: Any) -> str:
 
 
 # ── the section ──────────────────────────────────────────────────────────────────────────────────────────────
-def _transcripts(s: Section, calls: list, docs: Any, as_of: date, actuals: Any, features: Any) -> int:
+def _history(docs: Any, read: Read, as_of: date, cache_dir: Path | None, label: str, gaps: list[Gap]) -> tuple[list, list]:
+    """About three years of calls and presentations, reduced to promises and to what was reported done. Rules only: a
+    language model's reading would cost money for each old call."""
+    since = as_of - timedelta(days=int(R.MONTHS * 30.5))
+
+    def newest(kind: str) -> list[Doc]:
+        return [d for d in select(docs, kind, as_of) if d.doc_date >= since]
+
+    def call(pages: Pages, d: Doc) -> tuple[dict[str, Any], bool]:
+        period, end = _call_period(pages, d)
+        check = _Verifier(pages)
+        data = R.read_call(pages, d.doc_date, label, check)
+        return {"period": period, "q_end": end.isoformat(), **data, "dropped": check.dropped}, True
+
+    def deck(pages: Pages, d: Doc) -> tuple[dict[str, Any], bool]:
+        return R.read_deck(pages, d.doc_date, _Verifier(pages)), True
+
+    calls = _load(newest("concall_transcript"), R.CALLS, read, call, cache_dir, f"{R.VERSION}|call|{label}", gaps, same=lambda d: d["q_end"])  # fmt: skip
+    decks = _load(newest("concall_ppt"), R.DECKS, read, deck, cache_dir, f"{R.VERSION}|deck", gaps)
+    return calls, decks
+
+
+def _transcripts(s: Section, calls: list, docs: Any, as_of: date, actuals: Any, features: Any, history: tuple[list, list], news: Any) -> int:  # fmt: skip
     listed = select(docs, "concall_transcript", as_of)
     s.add("calls_listed", "Earnings call transcripts on file", len(listed), "n", as_of)
     if not calls:
         s.gaps.append(Gap("filings.last_call", "Latest earnings call", "no transcript on file" if not listed else "no readable transcript"))  # fmt: skip
-        for key, label in (("tone_worse", "Tone against the previous call"), ("guidance_cut", "Guidance against the previous call"), ("guidance_missed", "Delivery on past guidance"), ("deflections_high", "Questions put off")):  # fmt: skip
+        for key, label in (("tone_worse", "Tone against the previous call"), ("guidance_cut", "Guidance against the previous call"), (R.CHECK, "Record of keeping promises"), ("deflections_high", "Questions put off")):  # fmt: skip
             s.check(key, label, "unknown", weight=2)
         return 0
     doc, now = calls[0]
@@ -281,7 +305,7 @@ def _transcripts(s: Section, calls: list, docs: Any, as_of: date, actuals: Any, 
         current = G.compare(current, _guidance(before[1], before[0]))
     s.add("guidance_count", "Numeric guidance records in the latest call", len(current), "n", doc.doc_date)
     _changes(s, calls, current, features)
-    _delivery(s, calls, current, actuals)
+    _delivery(s, calls, current, actuals, history, news, as_of)
     _deflections(s, doc, now)
     return now["dropped"] + sum(d["dropped"] for _, d in calls[1:])
 
@@ -331,56 +355,26 @@ def _changes(s: Section, calls: list, current: list[G.Guidance], features: Any) 
         s.check("guidance_cut", "Guidance against the previous call", status, weight=3)
 
 
-def _delivery(s: Section, calls: list, current: list[G.Guidance], actuals: Any) -> None:
-    """Guidance now, and how the guidance given on any of the calls read has turned out."""
-    first: dict[tuple, tuple[G.Guidance, str]] = {}
-    for doc, data in reversed(calls):
-        for g in _guidance(data, doc):
-            first.setdefault(g.key, (g, data["period"]))
-    outcomes = {o.guidance.key: o for o in G.delivery([g for g, _ in first.values()], actuals)} if actuals is not None else {}  # fmt: skip
-    latest = {g.key: (g, calls[0][1]["period"]) for g in current}
-    rows = []
-    for key, (g, period) in sorted({**first, **latest}.items()):
-        o = outcomes.get(key)
-        rows.append(
-            [g.metric.replace("_", " "), g.low, g.high, g.unit, g.period, period, g.direction if key in latest else "not repeated",
-             o.outcome if o else "not checked", o.actual if o else None, o.reason if o else ""]
-        )  # fmt: skip
-        s.quotes.append(g.quote)
-    if rows:
-        s.tables.append(
-            Table(
-                "guidance",
-                "Management guidance and delivery",
-                [
-                    "Metric",
-                    "Low",
-                    "High",
-                    "Unit",
-                    "Target",
-                    "Said on call",
-                    "Direction",
-                    "Outcome",
-                    "Actual",
-                    "Why not",
-                ],
-                rows,
-                ["", "ratio", "ratio", "", "", "", "", "", "ratio", ""],
-                calls[0][0].doc_date,
-                "earnings call transcripts",
-            )
-        )
-    else:
-        s.gaps.append(Gap("filings.guidance", "Numeric guidance", "no unambiguous numeric guidance found in the calls read"))  # fmt: skip
-    done = [o for o in outcomes.values() if o.outcome in (G.MET, G.BEAT, G.MISSED)]
-    if done:
-        missed = [o for o in done if o.outcome == G.MISSED]
-        s.add("guidance_checked", "Guidance figures that can be checked", len(done), "n", calls[0][0].doc_date)
-        s.add("guidance_missed_count", "Guidance figures missed", len(missed), "n", calls[0][0].doc_date)
-        text = "Of {filings.guidance_checked} checkable guidance figures, {filings.guidance_missed_count} were missed."
-        s.check("guidance_missed", "Delivery on past guidance", "bad" if missed else "good", text, 3)
-    else:
-        s.check("guidance_missed", "Delivery on past guidance", "unknown", weight=3)
+def _delivery(s: Section, calls: list, current: list[G.Guidance], actuals: Any, history: tuple[list, list], news: Any, as_of: date) -> None:  # fmt: skip
+    """What was promised on about three years of calls, and what came of it."""
+    old, decks = history
+    told = [(doc.doc_date, data["period"], _guidance(data, doc)) for doc, data in old]
+    told += [(calls[0][0].doc_date, calls[0][1]["period"], current)]
+    sources = [R.source(doc, data, data["period"]) for doc, data in old] + [R.source(doc, data, doc.period) for doc, data in decks]  # fmt: skip
+    trails = P.follow([*sources, *R.announcements(news, as_of)], as_of)
+    read = [(doc.doc_date, data["period"]) for doc, data in old] or [(calls[0][0].doc_date, calls[0][1]["period"])]
+    R.write(s, R.figures(told, actuals), trails, read, {g.key: g.direction for g in current})
+    s.quotes += [g.quote for g in current] + R.proofs(trails)
+    past = [data for _, data in old]
+    for key, label, found, text in (
+        ("topics_gone", "Topics stressed for years and now hardly mentioned", [t.replace("_", " ") for t in storyline.dropped_topics(past)],
+         "Management used to stress {filings.topics_gone} and has hardly mentioned it on the last four calls."),
+        ("subjects_gone", "Names raised on several earlier calls and not on the last four", storyline.dropped_subjects(past),
+         "Several earlier calls dwelt on {filings.subjects_gone}, which the last four do not mention."),
+    ):  # fmt: skip
+        if found:
+            s.add(key, label, ", ".join(found), "text", calls[0][0].doc_date)
+            s.say(text)
 
 
 def _deflections(s: Section, doc: Doc, now: dict[str, Any]) -> None:
@@ -443,8 +437,9 @@ def _annual(s: Section, reports: list, listed: list[Doc], as_of: date, features:
 
 def build_filings(docs: Any, read: Read, as_of: date, actuals: Any = None, features: Any = None,
                   annual_features: Any = None, llm: Any = None, cache_dir: Path | None = None,
-                  company: Any = None) -> Section:  # fmt: skip
-    """One company's ``filings`` section. ``docs``: its rows of ``AGENT_DOCUMENTS``; ``company``: its industry labels."""
+                  company: Any = None, announcements: Any = None) -> Section:  # fmt: skip
+    """One company's ``filings`` section. ``docs``: its rows of ``AGENT_DOCUMENTS``; ``company``: its industry labels;
+    ``announcements``: its rows of ``AGENT_ANNOUNCEMENTS``."""
     s = Section("filings", "What the company's filings say")
     label = _label_of(company)
     calls = _calls(docs, read, as_of, cache_dir, label, llm, s.gaps)
@@ -454,7 +449,10 @@ def build_filings(docs: Any, read: Read, as_of: date, actuals: Any = None, featu
     reports = _load(
         select(docs, "annual_report", as_of), REPORTS, read, lambda p, d: _read_report(p, d.fiscal_year), cache_dir, "annual", s.gaps,
     )  # fmt: skip
-    dropped = _transcripts(s, calls, docs, as_of, actuals, features)
+    more: list[Gap] = []
+    history = _history(docs, read, as_of, cache_dir, label, more) if calls else ([], [])
+    s.gaps += [g for g in more if g.key not in {x.key for x in s.gaps}]
+    dropped = _transcripts(s, calls, docs, as_of, actuals, features, history, announcements)
     dropped += _annual(s, reports, select(docs, "annual_report", as_of), as_of, annual_features)
     if decks:
         doc, data = decks[0]

@@ -275,11 +275,16 @@ _PAY_DOWN = _rx(
 _OTHER_FIGURE = _rx(r"\b(?:margins?|ebitda|pat|profits?)\b")
 
 
+def disqualified_by_echo(s: str) -> bool:
+    """Someone repeating the company's words back to it."""
+    return bool(re.search(r"(?i)\byou(?:'ve| have| had| are| were)\b", s))
+
+
 def disqualified(s: str) -> bool:
     """Not a forward statement by the company about itself: past, conditional, negated, or about someone else."""
     plain = _AGAINST.sub(" ", s)
-    if re.search(r"(?i)\byou(?:'ve| have| had| are| were)\b", s):
-        return True  # someone repeating the company's words back to it
+    if disqualified_by_echo(s):
+        return True
     return bool(
         _PART.search(s)
         or "?" in s

@@ -12,6 +12,7 @@ import pandas as pd
 from ideation.agents.context import Company
 from ideation.agents.facts import Quote, Section
 from ideation.agents.relative import nearest
+from ideation.claims.record import CHECK
 from ideation.claims.section import build_filings, peer_talk
 from ideation.text.reader import read_numbered_pages
 
@@ -24,8 +25,9 @@ WORDS = {
     ("guidance_cut", "bad"): "Guidance was cut",
     ("guidance_cut", "good"): "Guidance was raised",
     ("guidance_cut", "neutral"): "Guidance is unchanged",
-    ("guidance_missed", "bad"): "Missed its own guidance",
-    ("guidance_missed", "good"): "Met its own guidance",
+    (CHECK, "bad"): "Often misses or delays what it promises",
+    (CHECK, "neutral"): "Keeps some of what it promises",
+    (CHECK, "good"): "Usually delivers what it promises",
     ("deflections_high", "bad"): "Many questions were put off",
     ("deflections_high", "neutral"): "Few questions were put off",
     ("auditor_modified", "bad"): "The auditor qualified the accounts",
@@ -90,7 +92,10 @@ def provider(settings: Any, llm: Any = None) -> Callable[[Company], Section]:
 
     def build(c: Company) -> Section:
         s = tidy(
-            build_filings(c.rows("documents"), read, c.ctx.today, actuals(c), calls, reports, llm, cache, labels(c.row))
+            build_filings(
+                c.rows("documents"), read, c.ctx.today, actuals(c), calls, reports, llm, cache, labels(c.row),
+                announcements=c.rows("announcements"),
+            )
         )
         s.quotes += rivals(c, read, cache)
         return s

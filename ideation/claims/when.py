@@ -38,7 +38,7 @@ def _rx(p: str) -> re.Pattern[str]:
 
 
 _PART = _rx(
-    rf"\b(?:(?P<q>Q\s?[1-4]|(?:first|second|third|fourth|last)\s+quarter)|(?P<h>H\s?[12]|(?:first|second)\s+half))\b"
+    rf"\b(?:(?P<q>Q\s?[1-4]|(?:first|second|third|fourth|last)\s+quarter)|(?P<h>H\s?[12]|(?:first|second)\s+half))(?:\b|(?=FY))"
     rf"(?:{_OF}\[?(?:(?P<cal>CY|calendar(?:\s+year)?)\s*'?\s*(?P<cy>{_YY})|{_FISCAL}?\s*'?\s*(?P<fy>{_YY})|(?P<rel>{_REL}))\]?)?"
 )
 _YEAR = _rx(rf"\b(?:(?P<cal>CY|calendar(?:\s+year)?)|{_FISCAL})\s*'?\s*(?P<y>{_YY})")

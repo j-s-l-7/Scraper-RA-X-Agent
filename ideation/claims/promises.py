@@ -12,7 +12,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from collections.abc import Iterable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import date
 
 from ideation.claims import when as W
@@ -30,6 +30,12 @@ class Thing:
     nouns: tuple[str, ...] = ()
     parts: tuple[str, ...] = ()
     """'phase 2', 'unit 1': two sentences with different ones are about different things."""
+    words: tuple[str, ...] = ()
+    """Every other telling word of the clause; it can support a match, never cause one."""
+    core: tuple[str, ...] = ()
+    """What was built or launched, in a report: the words next to its verb. In a promise: all telling words."""
+    portion: bool = False
+    """Only a stretch or the remainder of it."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,7 +91,7 @@ _GAP = r"(?:(?!\b(?:once|after|when|if|until|unless|which was|who|because|alread
 FORWARD = {
     **{k: _rx(rf"\b(?P<fut>{_FUT})\b{_GAP}\b(?P<act>{a})\b|\b(?P<act2>{a})\b(?:(?!\b(?:once|after|when|if|until)\b)[^;:?,]){{0,60}}?\b(?:is|are|will|should|remains?)\s+(?:be\s+|also\s+|now\s+)?(?P<fut2>expected|planned|scheduled|targeted|slated|likely|on (?:track|schedule)|happen|take place|start|begin|be)\b") for k, a in _ACTS.items()},
     DEAL: _rx(rf"\b(?P<fut>{_FUT})\b{_GAP}\b(?P<act>{_CLOSE})\b|\b(?P<act2>{_CLOSE})\b[^;:?,]{{0,60}}?\b(?:is|are|will)\s+(?P<fut2>expected|scheduled|likely|be|happen)\b"),
-    DEBT: _rx(rf"\b(?P<fut>{_FUT}|be|become|becoming)\b{_GAP}\b(?P<act>debt[- ]free|zero[- ](?:net[- ])?debt|net[- ]debt[- ](?:zero|free)|net cash (?:positive|company))\b(?P<act2>)(?P<fut2>)"),
+    DEBT: _rx(rf"\b(?P<fut>{_FUT}|become|becoming)\b(?:(?!\b(?:keep|remain|continue|stay|maintain|once|after|when|if|until|already)\w*\b)[^;:?]){{0,60}}?\b(?P<act>debt[- ]free|zero[- ](?:net[- ])?debt|net[- ]debt[- ](?:zero|free)|net cash (?:positive|company))\b(?P<act2>)(?P<fut2>)"),
 }  # fmt: skip
 _DEAL_RX = _rx(rf"\b{_DEAL}\b")
 _ASSET_RX = _rx(rf"\b{_ASSET}\b")
@@ -97,10 +103,12 @@ _HEDGE = _rx(
 )
 _OTHERS = _rx(
     r"\b(?:they|he|she|you (?:will|can|should|have)|you'll|government|govt|customers?|clients?|competitors?|competition|industry|regulators?|ministry|nhai|railways|vendors?|suppliers?|developers?|"
-    r"discoms?|state)\b"
+    r"discoms?|state|tenders?|bids?|regulations?|guidelines?|polic(?:y|ies)|npci|rbi|sebi|trai|globally|worldwide|regime)\b"
 )
 _TRIAL = _rx(r"\b(?:trials?|pilot|mechanical(?:ly)?|ramp(?:ed|ing)?[- ]?up|stabili[sz]\w+|clinical|stud(?:y|ies)|audit|validation|qualification|testing|commissioning activit\w+|quarter[- ]on[- ]quarter)\b")
 _AFTER = _rx(r"\b(?:once|after|when|until|till|since|post|following|as soon as|before|nearing)\b[^,;]{0,60}$|\bwith (?:the )?$")
+_COUNTED = _rx(r"\b\d+[\w\s,-]{0,40}?\b(?:stores|branches|outlets|restaurants|cent(?:er|re)s|showrooms|products|launches|sites|cities|towns)\b")
+"""So many outlets or products: "launched" would not say how many of them."""
 _SAID_BY = _rx(r"\?\s*$|\byou (?:said|mentioned|have said|had said|guided|indicated|told)\b")
 
 # ── the thing ────────────────────────────────────────────────────────────────────────────────────────────────
@@ -112,6 +120,7 @@ _AMOUNT = _rx(rf"(?<![\d.,])(?P<n>\d[\d,]*(?:\.\d+)?)\s*(?:-\s*)?{_UNIT}\b")
 _CANON = {"kta": "ktpa", "cubic meter": "cbm", "cubic metre": "cbm", "kilolitre": "cbm", "kiloliter": "cbm", "kl": "cbm", "megawatt": "mw", "gigawatt": "gw", "metric ton": "ton", "metric tonne": "ton", "tonne": "ton", "mt": "ton", "tpa": "ton", "kilometer": "km", "kilometre": "km",
           "million metric tonne": "mtpa", "million tonne": "mtpa", "million ton": "mtpa", "mmtpa": "mtpa", "million metric ton": "mtpa", "mwp": "mw", "gwp": "gw"}  # fmt: skip
 _PARTS = _rx(r"\b(?P<w>phase|unit|line|train|stage|plant|kiln|package|block|tower|tranche)s?[\s-]*(?:no\.?\s*)?(?P<n>\d{1,2}|i{1,3}|iv|v|vi|one|two|three|four)\b|\b(?P<n2>first|second|third|fourth|1st|2nd|3rd|4th)\s+(?P<w2>phase|unit|line|train|stage|plant|kiln|package|block|tower|tranche)\b")
+_PORTION = _rx(r"\b(?:portions?|sections?|stretch|remaining|remainder|balance|rest of|part of|partial\w*|some|first \d+|initial|one of|few)\b")
 _ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4", "v": "5", "vi": "6", "one": "1", "two": "2", "three": "3", "four": "4",
           "first": "1", "second": "2", "third": "3", "fourth": "4", "1st": "1", "2nd": "2", "3rd": "3", "4th": "4"}  # fmt: skip
 _WORD = re.compile(r"[A-Za-z][A-Za-z0-9'&]*(?:-[A-Za-z0-9]+)*")
@@ -128,6 +137,7 @@ _GENERIC = frozenset(
     "about around approximately total another additional balance remaining rest all both some more most now currently already further such other same very well work works progress under process time timeline "
     "crore crores lakh million billion percent capex capital expenditure investment company business think see believe continue remain within over during into before after while where what when well "
     "project projects plant plants facility facilities unit units line lines capacity capacities expansion phase stage product products market markets range set get getting done fully full entire "
+    "face faced facing slight slightly slippage satisfactory progressing smoothly happy glad share further upgrade upgradation expanded newly brand expect "
     "today then there here they their its you your are was were can could may might one two three four five six seven eight nine ten per annum revenue growth sales margin margins just only much many "
     "existing large big small major key good great strong happy pleased successfully successful recently begin beginning go live stream functional take place happen january february march april june july august "
     "september october november december announced mentioned said says know mean right sir really look looking forward date various several certain particular different respective important key main core possible "
@@ -158,14 +168,17 @@ def _amount(m: re.Match[str]) -> str:
     return f"{n:g} {unit}"
 
 
+_QUOTING = re.compile(r"\b(?:[Aa]s\s+)?(?:Mr\.?\s+|Ms\.?\s+|Dr\.?\s+)?[A-Z][A-Za-z]+(?:\s+[A-Z][a-z]+)?(?:\s*(?:ji|sir|Ji|Sir))?\s+(?:said|mentioned|told|explained|says)\b")
+"""A colleague named as the source is not what the promise is about."""
 _KIND = _rx(rf"((?:[a-z][\w-]*\s+){{1,4}})(?={_ASSET}\b)|\b(?:launch(?:ed|ing)?|roll(?:ed|ing)?[- ]out|introduc\w+)\s+((?:[\w-]+\s*){{1,7}})|((?:[\w-]+\s+){{1,4}})(?:products?|solutions?|platforms?|brands?|models?|variants?|programs?|programmes?)\b")
 
 
 def thing_of(s: str, common: frozenset[str] | set[str]) -> Thing:
     """``common``: words the document also writes in lower case, so that a capital at a sentence start is no name.
     ``nouns`` are the words that say which kind of plant or product it is ("caustic soda" in "caustic soda line")."""
+    s = _QUOTING.sub(" ", s)
     kind = {_stem(x) for m in _KIND.finditer(s) for w in _WORD.findall(m.group(1) or m.group(2) or m.group(3)) for x in (w, *w.split("-"))}
-    names, nouns = [], []
+    names, nouns, words = [], [], []
     for m in _WORD.finditer(s):
         w = m.group(0)
         low = _stem(w)
@@ -173,11 +186,11 @@ def thing_of(s: str, common: frozenset[str] | set[str]) -> Thing:
             continue
         if any(c.isupper() for c in w) and w.lower() not in common and low not in common and len(w) > 2 and "'" not in low:
             names += [x for x in low.split("-") if len(x) > 2 and x not in _NOT_NAMES and x not in common] or [low]
-        elif len(low) > 3 and low in kind:
-            nouns.append(low)
+        elif len(low) > 3 and not low.endswith("ly"):
+            (nouns if low in kind and not low.endswith("ing") else words).append(low)
     parts = [f"{(m.group('w') or m.group('w2')).lower()} {_ROMAN.get((m.group('n') or m.group('n2')).lower(), (m.group('n') or m.group('n2')).lower())}" for m in _PARTS.finditer(s)]
     uniq = lambda x: tuple(dict.fromkeys(x))  # noqa: E731
-    return Thing(uniq(names), uniq(_amount(m) for m in _AMOUNT.finditer(s)), uniq(nouns), uniq(parts))
+    return Thing(uniq(names), uniq(_amount(m) for m in _AMOUNT.finditer(s)), uniq(nouns), uniq(parts), uniq(words), uniq((*names, *nouns, *words)), bool(_PORTION.search(s)))
 
 
 # ── clauses ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -220,44 +233,72 @@ def read_promises(sents: list, said: date, common: frozenset[str] | None = None)
         if not 40 <= len(s) <= 420:
             continue
         for topic, rx in FORWARD.items():
-            p = _promise(s, sent, topic, rx, said, common)
-            if p:
-                out.append(p)
+            found = [p for m in rx.finditer(s) if (p := _promise(s, sent, topic, m, said, common))]
+            if found:
+                out += [x for p in found for x in _each(p, common)]
                 break
     return out
+
+
+_LIST = re.compile(r"\s*,\s*(?:and\s+)?|\s+(?:and|&|as well as)\s+", re.IGNORECASE)
+
+
+def _each(p: Promise, common: frozenset[str]) -> list[Promise]:
+    """"The Dahej and Vizag plants will be commissioned" makes two promises, each with its own fate."""
+    if len(p.thing.names) < 2 or p.thing.amounts or p.thing.parts:
+        return [p]
+    items = [thing_of(x, common).names for x in _LIST.split(p.label)]
+    items = [x for x in items if x]
+    if len(items) < 2 or len(items) > 6:
+        return [p]
+    return [replace(p, thing=replace(p.thing, names=x)) for x in items]
 
 
 def _act(m: re.Match[str]) -> tuple[int, int]:
     return m.span("act") if m.group("act") else m.span("act2")
 
 
+_YEARLY = _rx(r"\b(?:every year|each year|annual(?:ly)?|per year|per annum|yearly)\b")
+_THEN = _rx(r"\s+(?:and|with|while|which|but|including)\s+|[,;(]")
+
+
+def _about(s: str, a: int, b: int, due: W.When, dates: list[W.When]) -> str:
+    """The words a date belongs to: from the date before it, and after it only up to the next break."""
+    a = max([a, *(w.end for w in dates if w.end <= due.start)])
+    after = s[due.end : b]
+    cut = _THEN.search(after)
+    return f"{s[a : due.start]} {after[: cut.start()] if cut else after}"
+
+
 def _due(dates: list[W.When], act: re.Match[str]) -> W.When | None:
     """The one date of a clause; of several, the first after the milestone's own word."""
+    dates = [w for w in dates if not _YEARLY.search(act.string[max(0, w.start - 40) : w.start])]
     if len(dates) > 1:
         at, to = _act(act)
         dates = [w for w in dates if w.start >= at and w.start - to < 60][:1]
     return dates[0] if dates else None
 
 
-def _promise(s: str, sent, topic: str, rx: re.Pattern[str], said: date, common: frozenset[str]) -> Promise | None:
-    m = rx.search(s)
-    if m is None or _topic(s, topic) is None:
+def _promise(s: str, sent, topic: str, m: re.Match[str], said: date, common: frozenset[str]) -> Promise | None:
+    if _topic(s, topic) is None:
         return None
-    a, b = clause(s, m.start(), m.end())
+    a, b = _whole_clause(s, m)
     part = s[a:b]
-    if _HEDGE.search(part.replace("May ", "")) or _OTHERS.search(s[a : m.end()]) or _TRIAL.search(s) or _AFTER.search(s[a : _act(m)[0]]) or _SAID_BY.search(s):
+    if _HEDGE.search(part.replace("May ", "")) or _OTHERS.search(s[a : m.end()]) or _TRIAL.search(s) or _AFTER.search(s[a : _act(m)[0]]) or _SAID_BY.search(s) or _COUNTED.search(part):
         return None
-    due = _due([w for w in W.find(s, said) if a <= w.start < b], m)
+    dates = [w for w in W.find(s, said) if a <= w.start < b]
+    due = _due(dates, m)
     if due is None:
         return None
     if due.last < said or due.last.year > said.year + 8:
         return None
     if _topic(part, topic) is None:
         return None
-    thing = thing_of(s[a : due.start] + " " + s[due.end : b], common)
-    if not (thing.names or thing.amounts or thing.nouns) and topic != DEBT:
+    about = _about(s, a, b, due, dates)
+    thing = thing_of(about, common)
+    if not (thing.names or thing.amounts or len(thing.nouns) > 1) and topic != DEBT:
         return None
-    return Promise(topic, s, sent.page, sent.speaker, due.label, due.first, due.last, thing, part)
+    return Promise(topic, s, sent.page, sent.speaker, due.label, due.first, due.last, thing, about)
 
 
 # ── what later filings report ────────────────────────────────────────────────────────────────────────────────
@@ -316,7 +357,7 @@ def _event(s: str, sent, said: date, common: frozenset[str]) -> list[Event]:
                 continue
             if _FUTURE_AFTER.search(s[m.end() : b]):
                 continue
-            thing = thing_of(s[a:b], common)
+            thing = replace(thing_of(s[a:b], common), core=_core(s, a, b, m, common))
             if not (thing.names or thing.amounts or thing.nouns) and topic != DEBT:
                 continue
             dates = [w for w in W.find(s, said) if a <= w.start < b]
@@ -325,10 +366,21 @@ def _event(s: str, sent, said: date, common: frozenset[str]) -> list[Event]:
     if (m := _LATE.search(s)) is not None:
         a, b = clause(s, m.start(), m.end())
         if not _NOT_LATE.search(s[a:b]) and _MILESTONE.search(s[a:b]):
-            thing = thing_of(s[a:b], common)
+            thing = replace(thing_of(s[a:b], common), core=_core(s, a, b, m, common))
             if thing.names or thing.amounts:
                 return [Event("", "late", s, sent.page, sent.speaker, thing)]
     return []
+
+
+_PREPOSITION = _rx(r"\b(?:in|on|at|with|from|by|during|for|last|this|within|as|to|of|under|over|and|which|that)\b|[,;.]")
+
+
+def _core(s: str, a: int, b: int, m: re.Match[str], common: frozenset[str]) -> tuple[str, ...]:
+    """Subject and direct object of a report: "commissioned two tanks | in Dahej" is about tanks."""
+    after = s[m.end() : b]
+    cut = next((c.start() for c in _PREPOSITION.finditer(after) if after[: c.start()].strip()), len(after))
+    t = thing_of(f"{s[a : m.start()]} {after[:cut]}", common)
+    return t.core
 
 
 _FUTURE_AFTER = _rx(r"^\W*(?:(?:its|the|our|a|an)\s+)?(?:first|full|one|two|\d+)\s+(?:\w+\s+){0,2}(?:quarter|year|month)|\b(?:nearly|almost|partial\w*|substantially|will|expected|scheduled|remaining|balance|rest|under (?:construction|progress))\b")
@@ -352,7 +404,7 @@ RARE, KNOWN = 0.015, 0.08
 SLACK = 31
 """Days a new date must lie beyond the old one before it counts as a delay."""
 SOON = 125
-"""A report this many days after the due date is from the first call that could carry it."""
+"""Days after the due date within which the first call held after it still counts as on time."""
 ENOUGH = 30
 """Management sentences a call must have before its silence about something means anything."""
 _DONE = (DELIVERED, LATE, UNTIMED)
@@ -431,24 +483,30 @@ def _clash(a: Thing, b: Thing) -> bool:
     return any(ua[u] not in b.amounts and ub[u] not in a.amounts for u in ua.keys() & ub.keys())
 
 
-def same_thing(a: Thing, b: Thing, rarity: Rarity) -> bool:
-    """Whether two sentences are about one project or product. Doubt counts as no."""
-    if _clash(a, b):
+def same_thing(a: Thing, b: Thing, rarity: Rarity, both: bool = False) -> bool:
+    """Whether ``b``, said later, is about the project or product of ``a``. Doubt counts as no. The remainder of a
+    pipeline speaks for the pipeline; the pipeline does not speak for one section of it. ``both``: two promises, so neither may name something the other lacks."""
+    if _clash(a, b) or (a.portion and not b.portion):
         return False
     na, nb, ka, kb = rarity.names(a), rarity.names(b), rarity.nouns(a), rarity.nouns(b)
     names = na & (nb | kb) | nb & ka
-    nouns = ka & kb
+    nouns = ka & kb | ka & set(b.words) | kb & set(a.words)
     amounts = set(a.amounts) & set(b.amounts)
     if na and nb and len(na & nb) * 2 <= min(len(na), len(nb)):
         return False  # different places or brands, or lists that share only one
     if len(na) > 1 and nb and len(na & nb) * 2 <= len(na):
         return False
-    if amounts and (names or nouns):
-        return True
     if ka and kb and not nouns:
         return False  # the same site, another product
-    if names:
-        return bool(nouns) or not all(rarity.busy(w) for w in names)
+    if amounts:
+        return True
+    if names and nouns:
+        return True
+    if names:  # only the place or brand in common: nothing else may be named as the object
+        extra = set(b.core) - set(a.core) - set(a.names)
+        if both:
+            extra |= set(a.core) - set(b.core) - set(b.names)
+        return not extra and (not (ka or kb) or not all(rarity.busy(w) for w in names))
     return len(nouns) >= 2 and any(rarity.share(w) <= RARE for w in nouns)
 
 
@@ -491,13 +549,13 @@ def follow(sources: Iterable[Source], as_of: date) -> list[Trail]:
     for i, src in enumerate(sources):
         fresh: list[Trail] = []
         for p in src.promises:
-            twin = next((t for t in fresh if t.promise.topic == p.topic and same_thing(t.promise.thing, p.thing, rarity)), None)
+            twin = next((t for t in fresh if t.promise.topic == p.topic and same_thing(t.promise.thing, p.thing, rarity, True)), None)
             if twin is not None:  # said twice on one call; two dates for what reads as one thing settle nothing
                 twin.unsure |= p.first > twin.promise.last or twin.promise.first > p.last
                 continue
             fresh.append(Trail(p, src))
         for t in fresh:
-            old = next((o for o in reversed(trails) if o.promise.topic == t.promise.topic and o.status not in _DONE and same_thing(o.promise.thing, t.promise.thing, rarity)), None)
+            old = next((o for o in reversed(trails) if o.promise.topic == t.promise.topic and o.status not in _DONE and same_thing(o.promise.thing, t.promise.thing, rarity, True)), None)
             if old is None:
                 t.unsure |= any(e.kind == "done" and _reports(t.promise, e, rarity) for x in sources[: i + 1] for e in x.events)
                 trails.append(t)
@@ -515,7 +573,8 @@ def follow(sources: Iterable[Source], as_of: date) -> list[Trail]:
                         t.status, t.proof = DELAYED, (src, e)
                 elif e.last is None or (e.last >= t.source.said and (e.first is None or e.first <= src.said)):
                     late = t.status == DELAYED or (e.first is not None and (e.first - t.promise.last).days > SLACK)
-                    dated = (e.first is not None and e.first <= t.promise.last) or (src.said - t.promise.last).days <= SOON
+                    heard = any(t.promise.last < x.said < src.said and x.n >= ENOUGH for x in sources)
+                    dated = (e.first is not None and e.last <= t.promise.last) or (not heard and (src.said - t.promise.last).days <= SOON)
                     t.status, t.proof = (LATE if late else DELIVERED if dated else UNTIMED), (src, e)
     for t in trails:
         _settle(t, sources, rarity, as_of)
@@ -545,7 +604,7 @@ def pack(x: Promise | Event) -> dict:
 
 
 def _thing(raw: dict) -> Thing:
-    return Thing(**{k: tuple(v) for k, v in raw.items()})
+    return Thing(**{k: tuple(v) if isinstance(v, list) else v for k, v in raw.items()})
 
 
 def unpack(kind: type, raw: dict) -> Promise | Event:

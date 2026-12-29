@@ -45,10 +45,11 @@ TOPICS = ["demand", "margins", "competition"]
 
 def actuals(c: Company) -> dict[str, pd.DataFrame]:
     """Reported figures that guidance is compared with, by period end."""
+    names = ("rev", "ebitda", "np", "eps", "capex", "debt", "oi", "deposits", "gnpa", "tax_pct")
     out = {}
     for key, f in (("a", c.years), ("q", c.quarters)):
         x = pd.DataFrame(
-            {k: f[k] if k in f else float("nan") for k in ("rev", "ebitda", "np", "eps", "capex", "debt")},
+            {k: f[k] if k in f else float("nan") for k in names},
             index=f.index,
         )
         x["opm"] = 100 * x["ebitda"] / x["rev"].where(x["rev"] > 0)

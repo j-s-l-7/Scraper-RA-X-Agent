@@ -406,7 +406,7 @@ def quality(c: Company) -> Section:
         )
         miss = [t for t, ok in f if not ok]
         s.add("f_missed", "Piotroski tests failed", "; ".join(miss) or "none", "text", end, src)
-        s.say("Passes {qual.f_score} of eight Piotroski tests; failed: {qual.f_missed}.")
+        s.say("Passes {qual.f_score} of eight Piotroski tests. Not met: {qual.f_missed}.")
     tax = y["tax_pct"].iloc[-1]
     if pd.notna(tax) and y["pbt"].iloc[-1] > 0:
         s.add("tax", "Tax rate, last year", tax, "%", end, src)

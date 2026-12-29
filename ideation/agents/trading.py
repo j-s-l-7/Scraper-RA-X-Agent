@@ -48,7 +48,7 @@ def snapshot(c: Company) -> Section:
         s.add("about", "What it does", prof["about"].iloc[0] or None, "text", None, PAGE)
     s.say("{snap.about}")
     s.say(
-        "{snap.size} in {snap.sub_industry}: market value {snap.mcap}, number {snap.rank} by size among "
+        "A {snap.size} in {snap.sub_industry}: market value {snap.mcap}, number {snap.rank} by size among "
         "listed companies."
     )
     s.say("Closed at {snap.price}; the past year's closing range is {snap.low} to {snap.high}.")
@@ -225,8 +225,8 @@ def liquidity(c: Company) -> Section:
             "Trades {liq.adv20} a day; at a tenth of the volume, a position of up to {liq.five_day} can "
             "be sold in a week."
         )
-        status = "bad" if adv < 1 else "good" if adv >= 10 else "neutral"
-        label = {"bad": "Thinly traded", "good": "Easy to trade", "neutral": "Tradable in small size"}[status]
+        status = "bad" if adv < 1 else "neutral"
+        label = "Thinly traded" if adv < 1 else "Easy to trade" if adv >= 10 else "Tradable in small size"
         s.check("adv", label, status, "{liq.adv20} a day", 3 if adv < 1 else 1)
     return s
 
@@ -500,7 +500,7 @@ def governance(c: Company) -> Section:
         s.add(f"{key}_last", f"{text}: latest", rows["day"].iloc[0], "date", None, src)
         s.check(key, text, status, f"{{gov.{key}_n}} announcement(s), latest {{gov.{key}_last}}", weight)
     if not any(label[k][1] == "bad" for k in hit["key"]):
-        s.check("clean", "No warning sign in recent headlines", "good", "", 1)
+        s.check("clean", "No warning sign in recent headlines", "neutral", "", 1)
     if len(hit):
         rows = [[x.day, label[x.key][0], clean_title(x.title)] for x in hit.head(10).itertuples()]
         s.tables.append(

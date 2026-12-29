@@ -164,8 +164,9 @@ def capital(c: Company) -> dict[str, float] | None:
         return None
     z = lambda k: 0.0 if pd.isna(b[k]) else float(b[k])  # noqa: E731
     nopat = (c.number("ebitda_ttm") - float(q["dep"].tail(4).sum())) * (1 - NEUTRAL_TAX)
-    invested = b["eqcap"] + b["reserves"] + z("nci") + z("debt") - z("cash")
-    ev = mcap + z("debt") + z("nci") - z("cash")
+    idle = z("cash") + z("invest")  # their income is not in operating profit, so they leave both sides at book value
+    invested = b["eqcap"] + b["reserves"] + z("nci") + z("debt") - idle
+    ev = mcap + z("debt") + z("nci") - idle
     if not (nopat > 0 and invested > 0 and ev > 0):
         return None
     beta = T.beta(c.px("tr"), c.ctx.bench)
@@ -193,7 +194,10 @@ def _priced_in(c: Company, s: Section, src: str) -> None:
         "wacc", "Discount rate used", k["wacc"], "%", a, "7% risk-free rate, 5% equity premium, beta pulled towards 1"
     )
     s.add("roic", "Return on invested capital, after tax", k["roic"], "%", a, src)
-    later = "5% growth after year ten; growth is paid for at today's return on capital"
+    later = (
+        "5% growth after year ten; growth is paid for at today's return on capital; cash and investments left out "
+        "at book value"
+    )
     g = implied_growth(k["ev"] / k["nopat"], min(k["roic"], 60.0), k["wacc"])
     if g is not None:
         s.add("implied", "Profit growth a year for ten years that the price assumes", g, "%+", a, src, later)
@@ -207,8 +211,10 @@ def _priced_in(c: Company, s: Section, src: str) -> None:
                 src,
                 later,
             )
-        s.say("At a discount rate of {val.wacc}, the price assumes profit growth of {val.implied} a year for ten years "
-              "({val.implied_low} to {val.implied_high} if the rate is a point lower or higher).")  # fmt: skip
+        s.say(
+            "At a discount rate of {val.wacc}, the price assumes profit growth of {val.implied} a year for ten years "
+            "({val.implied_low} to {val.implied_high} if the rate is a point lower or higher)."
+        )
     else:
         r = implied_return(k["ev"] / k["invested"], k["wacc"])
         s.add("implied_roic", "Return on capital the price assumes", r, "%", a, src, "at 5% steady growth")

@@ -705,3 +705,61 @@ AGENT_PORTFOLIO_WEIGHTS = NamedQuery(
     sources=("ideation.portfolio_weight",),
     doc="Weights of some portfolios.",
 )
+
+# market section
+MARKET_REGIME = NamedQuery(
+    "market_regime",
+    "select as_of, run_id, metrics::text as metrics, labels::text as labels from ideation.regime_snapshot"
+    " where as_of <= %(as_of)s order by as_of desc, run_id desc limit 50",
+    sources=("ideation.regime_snapshot",),
+    doc="Stored market regime rows up to a date, newest first.",
+)
+
+MARKET_ROTATION = NamedQuery(
+    "market_rotation",
+    "select group_code, rs_ratio::float8, rs_mom::float8, quadrant, n_members, as_of, run_id"
+    " from ideation.sector_rotation where group_type = 'industry_group' and as_of ="
+    " (select max(as_of) from ideation.sector_rotation where group_type = 'industry_group' and as_of <= %(as_of)s)",
+    sources=("ideation.sector_rotation",),
+    doc="Relative rotation by industry group at the latest stored date up to a date.",
+)
+
+MARKET_FPI_DAILY = NamedQuery(
+    "market_fpi_daily",
+    "select date, route, net_inr_cr::float8 as net_cr from macro.fpi_flow_daily"
+    " where category = 'Equity' and date >= %(since)s and date <= %(as_of)s order by date, route",
+    sources=("macro.fpi_flow_daily",),
+    doc="Daily foreign equity flows by route; the route 'Sub-total' is the sum of the others.",
+)
+
+MARKET_FPI_SECTOR = NamedQuery(
+    "market_fpi_sector",
+    "select report_date, sector, measure, inr_cr::float8 from macro.fpi_sector_fortnightly"
+    " where route = 'Equity' and measure in ('net_curr', 'net_prev') and report_date >= %(since)s"
+    " and report_date <= %(as_of)s",
+    sources=("macro.fpi_sector_fortnightly",),
+    doc="Fortnightly foreign equity flows by sector.",
+)
+
+MARKET_MONTHLY = NamedQuery(
+    "market_monthly",
+    "select code, period, value::float8 from macro.series_monthly where code = any(%(codes)s)"
+    " and period >= %(since)s and period <= %(as_of)s order by code, period",
+    sources=("macro.series_monthly",),
+    doc="Monthly macro series since a date.",
+)
+
+MARKET_EARNINGS = NamedQuery(
+    "market_earnings",
+    "select company_id, event_date from equity.earnings_event where event_date > %(as_of)s",
+    sources=("equity.earnings_event",),
+    doc="Vendor result dates after a date (estimates).",
+)
+
+MARKET_DIVIDENDS = NamedQuery(
+    "market_dividends",
+    "select company_id, ex_date, value::float8 from equity.corporate_action"
+    " where action_type = 'dividend' and ex_date > %(as_of)s and ex_date <= %(until)s",
+    sources=("equity.corporate_action",),
+    doc="Dividends going ex in a window.",
+)

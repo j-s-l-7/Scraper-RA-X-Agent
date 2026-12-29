@@ -32,6 +32,7 @@ def _register_subapps() -> None:
     from ideation.ideas.cli import app as ideas_app
     from ideation.labels.cli import app as labels_app
     from ideation.ledger.cli import app as ledger_app
+    from ideation.market.cli import market_cmd
     from ideation.outcomes.cli import app as outcomes_app
     from ideation.portfolio.cli import pick_app, portfolio_app
     from ideation.predict.cli import app as predict_app
@@ -60,6 +61,7 @@ def _register_subapps() -> None:
     app.command("tax")(tax_cmd)
     app.command("market-status")(market_status_cmd)
     app.add_typer(ledger_app, name="ledger")
+    app.command("market")(market_cmd)
 
 
 _register_subapps()

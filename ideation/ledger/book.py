@@ -61,16 +61,17 @@ def frame(conn: Any, query: str, params: Any = None) -> pd.DataFrame:
     return pd.DataFrame(cur.fetchall(), columns=[c.name for c in cur.description])
 
 
-def open_positions(conn: Any, horizon: str) -> pd.DataFrame:
-    """Every NEW without a later EXIT for the same company and horizon, with its original reasons and levels and its
-    latest mark. A position past its holding period stays here until exited; its ``status`` then says ``expired``."""
+def open_positions(conn: Any, horizon: str, side: str = "long") -> pd.DataFrame:
+    """Every NEW (or AVOID, for the avoid side) without a later EXIT for the same company and horizon, with its original
+    reasons and levels and its latest mark.
+    A position past its holding period stays here until exited; its ``status`` then says ``expired``."""
     return frame(
         conn,
-        f"{_WITH_MARK} where r.action = 'NEW' and r.horizon = %s"
+        f"{_WITH_MARK} where r.action = %s and r.horizon = %s"
         " and not exists (select 1 from ideation.recommendation e"
         " where e.action = 'EXIT' and e.horizon = r.horizon and e.company_id = r.company_id and e.side = r.side"
         " and e.issued_at > r.issued_at) order by r.issued_at, r.rec_id",
-        (horizon,),
+        ("NEW" if side == "long" else "AVOID", horizon),
     )
 
 

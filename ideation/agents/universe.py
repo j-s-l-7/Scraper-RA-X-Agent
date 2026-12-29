@@ -199,7 +199,7 @@ def market_value(snap: pd.DataFrame, prices: Prices, ids: np.ndarray) -> pd.Seri
         else:  # read after the anchor: use the price printed on the page
             base = row["price"]
         if np.isfinite(base) and base > 0:
-            left = prices.event(cid, "demerger")  # the company is smaller once a business has left it
+            left = prices.event(cid, "demerger", least=0)  # the company is smaller once a business has left it
             gone = float(left["factor"]) if left is not None and np.datetime64(left["day"], "D") > day else 1.0
             out[cid] = float(row["market_cap_cr"]) * float(px.iloc[-1]) / float(base) * gone
     return pd.Series(out, dtype=float).reindex(ids)

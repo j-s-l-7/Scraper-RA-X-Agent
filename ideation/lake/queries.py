@@ -468,6 +468,14 @@ AGENT_NAME_CHANGES = NamedQuery(
     doc="Former company names by ticker, for name resolution.",
 )
 
+AGENT_SESSION_ROWS = NamedQuery(
+    "agent_session_rows",
+    "select date, count(*)::int as n from equity.nse_bhav_full where date >= %(since)s and series in ('EQ', 'BE')"
+    " group by date order by date",
+    sources=("equity.nse_bhav_full",),
+    doc="Shares priced per exchange session, for the freshness checks of the weekly run.",
+)
+
 AGENT_PRICE_NOTICES = NamedQuery(
     "agent_price_notices",
     "select n.symbol, n.ex_date, n.purpose, b.open::float8 as open from (select distinct symbol, ex_date, purpose"

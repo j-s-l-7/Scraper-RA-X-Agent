@@ -53,9 +53,12 @@ class Prices:
         s = pd.Series(getattr(self, name)[:, self._col[int(company_id)]].astype(float), index=self.sessions)
         return s.dropna()
 
-    def event(self, company_id: int, kind: str, since: date | None = None) -> pd.Series | None:
-        """The company's latest event of this kind."""
+    def event(
+        self, company_id: int, kind: str, since: date | None = None, least: float = 0.05
+    ) -> pd.Series | None:
+        """The company's latest event of this kind that moved the price by ``least`` or more."""
         e = self.events[(self.events["company_id"] == int(company_id)) & (self.events["kind"] == kind)]
+        e = e[np.abs(np.log(e["factor"].astype(float))) >= least]
         e = e[e["day"] >= since] if since else e
         return e.sort_values("day").iloc[-1] if len(e) else None
 

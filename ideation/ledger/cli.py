@@ -19,7 +19,7 @@ _STOP = re.compile(r"price stop: close below ([\d,]+(?:\.\d+)?)")
 _SMA = re.compile(r"close below SMA50 \(([\d,]+(?:\.\d+)?)\)")
 
 
-def _levels(row: dict[str, Any]) -> dict[str, Any]:
+def levels_of(row: dict[str, Any]) -> dict[str, Any]:
     """Price levels a long call was published with. The stored text of an avoid call repeats the long template, so
     its levels mean nothing and are left out."""
     if row["side"] != "long":
@@ -57,7 +57,7 @@ def rec_from_idea(row: dict[str, Any]) -> Rec:
         side=row["side"],
         conviction=row["conviction"],
         reasons=_reasons(row),
-        levels=_levels(row),
+        levels=levels_of(row),
     )
 
 

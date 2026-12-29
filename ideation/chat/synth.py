@@ -56,6 +56,8 @@ OUTLINE = {
     "business": "Qualitative: how it makes money, competitive position, management, risks. Leave out valuation and share prices. "
     "A direct answer first, then up to four short sections.",
     "summary": "Only the direct answer: three to five sentences. Return an empty list of sections.",
+    "weekly": "A direct answer in two sentences: what the evidence favours and how strongly. Then four sections titled The case for, "
+    "The case against, Against competitors, What would change the view; two to four sentences each.",
     "focused": "The question is narrow: a direct answer in two to four sentences, then at most two short sections if they add something.",
 }
 
@@ -116,14 +118,15 @@ def clean(sentence: str, ds: list[Dossier], quotes: list[Quote]) -> str | None:
 
 
 def write(client: LlmClient, question: str, ds: list[Dossier], outline: str, sections: tuple[str, ...] = (),
-          before: str = "", passages: tuple[tuple[str, Quote], ...] = ()) -> tuple[str | None, dict[str, Any]]:  # fmt: skip
+          before: str = "", passages: tuple[tuple[str, Quote], ...] = (),
+          task: str = "chat") -> tuple[str | None, dict[str, Any]]:  # fmt: skip
     """(markdown or None, what happened). Never raises for a model failure."""
     facts, quotes = material(ds, sections, passages)
     ask = f"Earlier in this conversation: {before}\n" if before else ""
     user = f"{ask}Question: {question}\n\nForm: {OUTLINE[outline]}\n\n<document>\n{facts}\n</document>"
     try:
         r = client.json(
-            task="chat", version=VERSION, system=SYSTEM, user=user, schema=SCHEMA, max_tokens=6000, effort="low"
+            task=task, version=VERSION, system=SYSTEM, user=user, schema=SCHEMA, max_tokens=6000, effort="low"
         )
     except LlmBudgetExceeded as exc:
         return None, {"used": False, "why": f"spending limit: {exc}"}

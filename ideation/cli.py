@@ -25,6 +25,7 @@ app.add_typer(lab_app, name="lab")
 
 
 def _register_subapps() -> None:
+    from ideation.api.app import serve_cmd
     from ideation.bakeoff.cli import backtest_app, train_cmd
     from ideation.chat.cli import ask_cmd
     from ideation.experts.cli import app as experts_app
@@ -42,10 +43,17 @@ def _register_subapps() -> None:
     from ideation.risk.cli import risk_cmd
     from ideation.tactical.cli import app as tactical_app
     from ideation.text.cli import app as text_app
+    from ideation.tools.alerts import app as alerts_app
+    from ideation.tools.basket import index_cmd
     from ideation.tools.cli import market_status_cmd, tax_cmd
     from ideation.universe.cli import app as universe_app
+    from ideation.weekly.run import weekly_cmd
 
     app.command("ask")(ask_cmd)
+    app.command("serve")(serve_cmd)
+    app.command("index")(index_cmd)
+    app.add_typer(alerts_app, name="alerts")
+    app.command("weekly")(weekly_cmd)
     app.add_typer(universe_app, name="universe")
     app.add_typer(labels_app, name="labels")
     app.add_typer(text_app, name="text")

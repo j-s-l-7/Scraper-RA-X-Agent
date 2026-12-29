@@ -48,6 +48,7 @@ def _register_subapps() -> None:
     from ideation.tools.basket import index_cmd
     from ideation.tools.cli import market_status_cmd, tax_cmd
     from ideation.universe.cli import app as universe_app
+    from ideation.weekly.daily import daily_cmd
     from ideation.weekly.run import weekly_cmd
 
     app.command("ask")(ask_cmd)
@@ -55,6 +56,7 @@ def _register_subapps() -> None:
     app.command("index")(index_cmd)
     app.add_typer(alerts_app, name="alerts")
     app.command("weekly")(weekly_cmd)
+    app.command("daily")(daily_cmd)
     app.add_typer(universe_app, name="universe")
     app.add_typer(labels_app, name="labels")
     app.add_typer(text_app, name="text")

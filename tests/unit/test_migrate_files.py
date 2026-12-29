@@ -24,6 +24,8 @@ EXPECTED_TABLES = {
     "expert_call", "expert_call_symbol", "expert_extraction_cache", "expert_signal_ledger",
     # recommendation ledger (P9): migration 070
     "recommendation", "recommendation_mark",
+    # chat feedback and alerts: migration 071
+    "feedback", "alert",
 }  # fmt: skip
 
 

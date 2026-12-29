@@ -245,7 +245,7 @@ def as_json(p: Any, view: Any) -> dict[str, Any]:
     from ideation.agents.facts import fmt, jsonable
     from ideation.weekly.pack import BACKTEST_NOTE, COLUMNS, MODEL_NOTE, RULES, UNITS, _row
 
-    lists = [{"company_id": d.company_id, "symbol": d.symbol, "name": p.names[d.company_id][0], "horizon": d.horizon, "action": d.action, "side": d.side, "rank": d.rank,
+    lists = [{"company_id": d.company_id, "symbol": d.symbol, "name": p.names[d.company_id][0], "horizon": d.horizon, "action": d.action, "side": d.side, "list": "AVOID" if d.side == "avoid" and d.action == "HOLD" else d.action, "rank": d.rank,
               "conviction": d.conviction, "issued": d.issued, "excess": fmt(d.excess, "%+") if d.excess is not None else "", "reasons": list(d.reasons),
               "cells": ["" if (x := fmt(v, u)) == "n/a" else x for v, u in zip(_row(p, d), UNITS, strict=True)]} for d in p.decisions]  # fmt: skip
     return jsonable({

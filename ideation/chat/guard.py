@@ -68,6 +68,11 @@ ALWAYS = ("market abuse",)
 """Refused even when a company is named. The other topics can be a company's business (SBI Cards' credit cards)."""
 
 
+def about(question: str) -> str:
+    """The words that would make a question out of scope ("term life insurance"), in lower case."""
+    return " ".join(m[0].lower() for topic, rx in OUT if (m := rx.search(question)))
+
+
 def route(question: str, names_company: bool = False) -> Verdict:
     if INJECTION.search(question):
         return Verdict("injection")

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Template. scripts/launchd/README.md says how to install it. REPO and HOME_DIR are filled in there. -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.ideation.api</string>
+  <key>ProgramArguments</key><array><string>REPO/.venv/bin/ideation</string><string>serve</string></array>
+  <key>WorkingDirectory</key><string>REPO</string>
+  <key>RunAtLoad</key><true/><key>KeepAlive</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>HOME_DIR/Ideation-data/logs/api.log</string>
+  <key>StandardErrorPath</key><string>HOME_DIR/Ideation-data/logs/api.log</string>
+</dict></plist>

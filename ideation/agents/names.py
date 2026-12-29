@@ -149,6 +149,8 @@ class Names:
                 if n > 1 and {chunk[0].lower(), chunk[-1].lower()} & {"and", "vs", "of", "or", "the"}:
                     continue  # a phrase starts and ends with a real word of the name
                 m = self._phrase(chunk, False)
+                if m is None and re.search(r"['’]s$", chunk[-1]):  # "Reliance's debt"
+                    m = self._phrase([*chunk[:-1], chunk[-1][:-2]], False)
                 if m:
                     if m.company_id not in {x.company_id for x in out}:
                         out.append(m)
@@ -159,9 +161,11 @@ class Names:
         return out
 
     def unknown(self, text: str) -> list[str]:
-        """Words typed like a ticker that match no company."""
+        """Words typed like a ticker, and capitalised names after the first word, that match no company."""
         found = {w for m in self.find(text) for w in m.phrase.split()}
-        return [w for w in WORD.findall(text) if re.fullmatch(r"[A-Z][A-Z0-9&\-]{2,}", w) and w not in found
+        names = [n for n in re.findall(r"(?<=\s)[A-Z][a-z]{3,}(?: [A-Z][a-z]+)*", text)
+                 if not {w.lower() for w in n.split()} <= COMMON and not found & set(n.split())]  # fmt: skip
+        return names + [w for w in WORD.findall(text) if re.fullmatch(r"[A-Z][A-Z0-9&\-]{2,}", w) and w not in found
                 and w.lower() not in COMMON and w not in NOT_TICKERS]  # fmt: skip
 
 

@@ -51,9 +51,15 @@ def names() -> Names:
     ("what is happening in the market", []),
     ("Oil India dividend history", ["OIL"]),
     ("why did oil prices rise", []),
+    ("What does Reliance's annual report say?", ["RELIANCE"]),
 ])  # fmt: skip
 def test_find_companies(names: Names, text: str, want: list[str]) -> None:
     assert [m.symbol for m in names.find(text)] == want
+
+
+def test_unknown_names_are_reported(names: Names) -> None:
+    assert names.unknown("Tell me about Zorblax Industries") == ["Zorblax Industries"]
+    assert names.unknown("Tell me about Reliance") == []
 
 
 def test_one_takes_the_whole_argument(names: Names) -> None:

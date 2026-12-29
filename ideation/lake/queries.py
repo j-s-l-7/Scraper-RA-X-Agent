@@ -476,6 +476,15 @@ AGENT_SESSION_ROWS = NamedQuery(
     doc="Shares priced per exchange session, for the freshness checks of the weekly run.",
 )
 
+AGENT_LAST_CLOSES = NamedQuery(
+    "agent_last_closes",
+    "select distinct on (symbol) symbol, date, close::float8 as close from equity.nse_bhav_full"
+    " where series in ('EQ', 'BE') and date = (select max(date) from equity.nse_bhav_full)"
+    " order by symbol, turnover_lacs desc nulls last",
+    sources=("equity.nse_bhav_full",),
+    doc="Closing prices of the newest exchange session, for the daily check between weekly runs.",
+)
+
 AGENT_PRICE_NOTICES = NamedQuery(
     "agent_price_notices",
     "select n.symbol, n.ex_date, n.purpose, b.open::float8 as open from (select distinct symbol, ex_date, purpose"

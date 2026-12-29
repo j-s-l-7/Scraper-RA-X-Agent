@@ -264,7 +264,7 @@ class Engine:
             return ses.copy_arrow(Q.AGENT_IDEAS).to_pandas()
 
     def pack(self) -> dict[str, Any] | None:
-        """The newest weekly pack, when it belongs to the prices in use."""
+        """The weekly pack that belongs to the prices in use."""
         import json
 
         for kind in ("weekly", "weekly_draft"):
@@ -358,7 +358,8 @@ class Engine:
         yield {"type": "timing", "seconds": round(time.perf_counter() - start, 1)}
 
     def _answer(self, question: str, mode: str, s: Session) -> Iterator[dict[str, Any]]:
-        named = self.names.find(question)
+        outside = guard.about(question)  # "life insurance" is a product here, not Life Insurance Corporation
+        named = [m for m in self.names.find(question) if m.phrase.lower() not in outside]
         v = guard.route(question, bool(named))
         if not question or v.route in guard.REPLIES:
             reply = (
@@ -373,7 +374,8 @@ class Engine:
                 "type": "text",
                 "text": "No stock is certain to rise, and nothing here can promise a return. What the evidence shows:",
             }
-        listed = None if named else screen.run(question, self.base.table, self.base.as_of)
+        follow_up = bool(s.ids and re.search(r"\b(?:its?|their|them)\b", question, re.I))
+        listed = None if named or follow_up else screen.run(question, self.base.table, self.base.as_of)
         if listed and not self.countries_other_than_india(question):
             yield from self._screen(listed, question, s)
             yield {"type": "text", "text": f"_{guard.DISCLOSURE}_"}
@@ -563,7 +565,7 @@ class Engine:
         day = date.fromisoformat(pack["as_of"])
         for h in ("3M", "1Y") if short else ("1Y", "3M"):
             for action in want:
-                rows = [[d["symbol"], d["name"], d["cells"][3], d["cells"][4], " ".join(d["reasons"])] for d in ds if d["horizon"] == h and d["action"] == action]
+                rows = [[d["symbol"], d["name"], d["cells"][3], d["cells"][4], " ".join(d["reasons"])] for d in ds if d["horizon"] == h and d.get("list", d["action"]) == action]
                 if rows:
                     title = f"{ {'NEW': 'New', 'HOLD': 'Kept', 'WATCH': 'Watched', 'AVOID': 'Avoid'}[action] }, {'one year' if h == '1Y' else 'three months'}"
                     yield {"type": "text", "text": table_md(Table("week", title, ["Symbol", "Company", "Industry group", "Evidence", "Why"], rows, ["text"] * 5, day, "weekly pack"))}

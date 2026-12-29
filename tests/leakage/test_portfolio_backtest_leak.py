@@ -54,7 +54,7 @@ def test_later_prices_leave_the_book_identical(tmp_path: Path, mode: str) -> Non
 def test_earlier_prices_do_change_the_book(tmp_path: Path) -> None:
     """The control: without it the test above would also pass if prices were never read."""
     store = make_store(tmp_path)
-    assert not _book(store, A).equals(_book(store.poison_after(date(2019, 3, 1), "inflate"), A))
+    assert not _book(store, A).equals(_book(store.poison_after(date(2019, 3, 1), "shuffle"), A))
 
 
 def test_the_next_book_sees_the_old_one_marked_at_the_anchor_only() -> None:

@@ -280,7 +280,8 @@ def sharpe(r: np.ndarray, rf: float) -> np.ndarray:
 
 
 def _ir(active: np.ndarray) -> np.ndarray:
-    return active.mean(axis=-1) / active.std(axis=-1, ddof=1) * np.sqrt(12)
+    with np.errstate(invalid="ignore"):  # a benchmark against itself has no information ratio
+        return active.mean(axis=-1) / active.std(axis=-1, ddof=1) * np.sqrt(12)
 
 
 @dataclass(frozen=True)
@@ -294,7 +295,8 @@ class Resampler:
         return cls(stationary_indices(months, block, draws, np.random.default_rng(seed)))
 
     def ci(self, stat: Callable[[np.ndarray], np.ndarray], r: pd.Series) -> list[float]:
-        return list(percentile_ci(stat(r.to_numpy(float)[self.idx]), 0.90))
+        draws = stat(r.to_numpy(float)[self.idx])
+        return [float("nan")] * 2 if np.isnan(draws).all() else list(percentile_ci(draws, 0.90))
 
     def cagr_diff(self, a: pd.Series, b: pd.Series) -> dict[str, Any]:
         """CAGR(a) − CAGR(b) with its 90% interval and the share of resamples above zero."""

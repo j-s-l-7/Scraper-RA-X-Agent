@@ -307,7 +307,7 @@ _ADV = r"(?:(?:now|also|already|successfully|recently|just|since|fully|finally|g
 _DID = {
     COMMISSION: r"commissioned|completed\s+(?:[\w-]+\s+){0,5}?commissioning|(?:started|commenced|begun|began)\s+(?:its\s+|the\s+|our\s+|full\s+|full-scale\s+)?(?:commercial\s+)?(?:production|operations?|manufacturing|supplies)|operationali[sz]ed|gone live|went live|come on[- ]?stream|came on[- ]?stream|inaugurated",
     COMPLETE: r"completed?",
-    DEBT: r"(?:become|became|turned|achieved|are|is|remain)\s+(?:a\s+|now\s+)?(?:net\s+)?(?:long[- ]term\s+)?(?:debt[- ]free|zero[- ]debt|net cash)",
+    DEBT: r"(?:(?:have|has|had|'ve)\s+(?:\w+\s+)?become|became|turned|achieved|are|is|remain)\s+(?:a\s+|now\s+)?(?:net\s+)?(?:long[- ]term\s+)?(?:debt[- ]free|zero[- ]debt|net cash)",
 }  # fmt: skip
 DONE = {
     k: _rx(

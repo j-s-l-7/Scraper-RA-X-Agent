@@ -176,6 +176,12 @@ def test_debt_free_said_and_reached():
     assert (t.promise.topic, t.status) == (P.DEBT, P.DELIVERED)
 
 
+def test_being_on_the_way_to_debt_free_is_not_being_debt_free():
+    text = "Our balance sheet remains strong, and we are on well track to become debt-free by FY27."
+    assert P.read_events(said(text, FILLER), date(2025, 11, 5)) == []
+    assert P.read_events(said("I am happy that we have now become net debt free.", FILLER), date(2025, 11, 5))
+
+
 def test_an_exchange_headline_can_settle_a_promise_and_bad_rows_are_skipped():
     rows = pd.DataFrame({
         "title": ["Announcement under Reg 30 - Commissioning of new kiln at Quillonpur", None, "Board meeting", "Commissioning of kiln at Quillonpur"],
@@ -278,8 +284,8 @@ def test_good_and_bad_records_with_no_typed_number():
         assert not any(ch.isdigit() for part in text.split("{") for ch in part.split("}")[-1])
 
 
-def test_an_amount_and_its_growth_count_once_and_capex_not_at_all():
-    figs = [figure(G.MISSED, 26, "profit"), figure(G.MISSED, 26, "profit_growth"), figure(G.MISSED, 26, "capex")]
+def test_only_targets_that_are_read_reliably_count():
+    figs = [figure(G.MISSED, 26, m) for m in ("ebitda_margin", "profit_growth", "capex", "revenue_growth", "tax_rate")]
     assert len(R.items(figs, [])) == 1
 
 

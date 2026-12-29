@@ -2221,14 +2221,20 @@ Date 2026-12-30. No migration, training, lake write or language model. In the re
 - Up to 12 calls and 12 presentations within 40 months, rules only. Results are cached per document under `record.VERSION`; bump it when a rule changes. The older `claims-2` cache stays valid.
 - `ideation text promises [SYMBOLS] [--limit 40] [--workers 2]` warms the cache.
 
-### Measured (read by hand against the source sentences by the author of the rules; one reader)
-| Set | Promises right | Results of dated promises right | Results of numeric targets right |
-|---|---|---|---|
-| Rounds 2-3 (58 companies; rules changed afterwards) | round 3 only: 77 of 92 | round 3 only: 6 of 7 | 23 of 26 |
-| Final (36 companies not seen before, rules frozen) | **82 of 93 (88%)** | **6 of 6** | **14 of 17 (82%)** |
+### Measured
+Read by hand against the source sentences, by the author of the rules (one reader). Each set is companies not seen before; the rules changed after every set except the last.
 
-- Final by type: commissioning 53 of 58, completion 21 of 24, debt-free 3 of 4, launches 4 of 6, corporate actions 1 of 1. Launches (11 of 15 over both rounds) and corporate actions (too few) were then removed.
-- After the final reading: a conditional sentence, "25% plus" tax rates, a revenue target under last year's, "last quarter of this calendar year", one promise counted twice, and silence contradicted by a presentation table were fixed. Those fixes have unit tests and no fresh measurement.
-- Silence was wrong in 2 of 6 cases checked by text search before the last of these fixes.
-- **Few companies can be judged**: 2 of 94 held-out companies reached the minimum of 4 known results. Most dated promises end as "mentioned, result not stated".
+| Set | Promises right | Results of dated promises right | Numeric results right, all measures but tax and constant currency |
+|---|---|---|---|
+| 36 companies (`record-8`) | 82 of 93 | 5 of 6 | 12 of 14 |
+| 15 companies (`record-16`) | 20 of 23 | **1 of 4** | 9 of 13 |
+| **28 companies, last (`record-17`)** | **21 of 27 (78%)** | 1 of 1 | 3 of 4 |
+
+- Kinds of promise still read, over the three sets: commissioning 87 of 100, completion 26 of 29, debt-free 5 of 7. The last set alone is under 85%.
+- Removed for low precision: product launches (11 of 15), corporate actions (too few), and "there was a delay at the plant" as evidence (wrong in both later sets where it occurred).
+- Numeric results by measure, over every unseen set: EBITDA margin 21 of 24, revenue amount 7 of 8; revenue growth 10 of 14, profit and EBITDA amounts and growth 6 of 8. Only the first two count towards the record (`record.SCORED`, set after the last reading); the others are shown.
+- **The check judges almost nobody**: of these 79 companies none has the 4 known results it needs (60 have none). Most dated promises end as "mentioned, result not stated". What is useful today is the two tables.
+- Exchange headlines settle almost nothing: the lake holds about 8-15 per company, from the last three months, mostly generic titles.
+- After the last set one more fault was fixed (`record-18`): "on track to become debt-free" was read as debt-free. No fresh measurement since.
+- `subjects_gone` was looked at and not measured.
 - First build 1.5-6 s per company, from cache about 0.1 s. Backfill of 30 companies with 2 workers: 61.5 s.

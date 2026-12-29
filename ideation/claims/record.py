@@ -21,7 +21,7 @@ from ideation.claims import topics as T
 from ideation.claims.pages import Pages, body_lines, flat, sentences
 from ideation.claims.speakers import split_turns
 
-VERSION = "record-17"
+VERSION = "record-18"
 """Bump when a rule in promises.py, figures.py, when.py or storyline.py changes: it is part of the cache key."""
 CALLS, DECKS = 12, 12
 MONTHS = 40
@@ -34,8 +34,10 @@ SHOWN = 30
 KEPT, MISSED, DELAYED = "kept", "missed", "delayed"
 CHECK = "promises_kept"
 _RESULT = {P.DELIVERED: KEPT, P.LATE: DELAYED, P.DELAYED: DELAYED, G.MET: KEPT, G.BEAT: KEPT, G.MISSED: MISSED}
-_UNSCORED = ("capex", "tax_rate")
-"""A tax rate is a forecast, not a promise. Spending less than planned may be thrift or delay, so it is shown and not judged."""
+SCORED = ("ebitda_margin", "revenue")
+"""The only targets that count. Read by hand on unseen companies, results for these were right in 28 of 32 cases, for
+growth rates and profit in 16 of 22, which is too few. Capital spending under plan may be thrift or delay."""
+
 
 Check = Callable[[str, str, int, str], dict[str, Any] | None]
 
@@ -175,14 +177,11 @@ def _due(g: G.Guidance) -> date:
 
 
 def items(figs: list[Figure], trails: list[P.Trail]) -> list[Item]:
-    """What is counted. An amount and its growth rate for one period are one promise; the one said first counts."""
-    seen: set[tuple[str, str]] = set()
-    out = []
-    for f in sorted(figs, key=lambda f: f.said):
-        key = (f.first.metric.removesuffix("_growth"), f.first.period)
-        if f.outcome and f.outcome.outcome in _RESULT and f.first.metric not in _UNSCORED and key not in seen:
-            seen.add(key)
-            out.append(Item("figures", _RESULT[f.outcome.outcome], _due(f.first)))
+    out = [
+        Item("figures", _RESULT[f.outcome.outcome], _due(f.first))
+        for f in figs
+        if f.outcome and f.outcome.outcome in _RESULT and f.first.metric in SCORED
+    ]
     return out + [Item(t.promise.topic, _RESULT[t.status], t.promise.last) for t in trails if t.status in _RESULT]
 
 
@@ -208,7 +207,7 @@ def write(s: Section, figs: list[Figure], trails: list[P.Trail], calls: list[tup
     s.add("promises_silent", "Past their date with no later mention", status[P.SILENT], "n", day)
     s.add("promises_open", "Mentioned later without saying whether it was done", status[P.MENTIONED], "n", day)
     if status[P.SILENT]:
-        s.say("{filings.promises_silent} dated promises passed their date without a later mention in the filings read, which is not the same as broken.")
+        s.say("Dated promises past their date with no later mention in the filings read: {filings.promises_silent}. That is not the same as broken.")
     _judge(s, known, n, day)
     _trend(s, known, calls, day)
     _miss_size(s, figs, day)
@@ -250,7 +249,7 @@ def _miss_size(s: Section, figs: list[Figure], day: date) -> None:
     missed = []
     for f in figs:
         g, o = f.first, f.outcome
-        if o and o.outcome == G.MISSED and g.unit == "%" and g.metric not in _UNSCORED:
+        if o and o.outcome == G.MISSED and g.unit == "%" and g.metric in SCORED:
             goal = g.low if g.low is not None else g.high
             missed.append((abs(o.actual - goal), goal, o.actual, g))
     if not missed:
@@ -291,7 +290,7 @@ def _figure_table(figs: list[Figure], direction: dict[tuple, str], day: date) ->
         ["", "ratio", "ratio", "", "", "", "", "", "", "", "ratio", "", "", ""],
         day,
         "earnings call transcripts",
-        "the outcome compares what was first said with what was reported; capital spending and tax rates are shown and not counted",
+        "the outcome compares what was first said with what was reported; only EBITDA margin and revenue targets count towards the record, because results of the others are misread too often",
     )  # fmt: skip
 
 

@@ -103,3 +103,33 @@ def test_a_published_pack_hides_the_draft_of_its_date(app: Any, tmp_path: Any) -
     assert json.loads(call(app, "GET", "/api/packs")[2]) == [{"as_of": "2026-12-24", "draft": False}, {"as_of": "2026-12-18", "draft": True}]
     assert json.loads(call(app, "GET", "/api/pack")[2]) == {"kind": "weekly"}
     assert json.loads(call(app, "GET", "/api/pack?as_of=2026-12-18")[2]) == {"kind": "weekly_draft"}
+
+
+def _written(tmp_path: Any, kind: str, day: str, note: str) -> None:
+    d = tmp_path / "reports" / day / kind
+    d.mkdir(parents=True)
+    (d / "daily.json").write_text(json.dumps({"as_of": day, "note": note}))
+
+
+def test_a_recorded_evening_report_hides_its_draft(app, tmp_path):
+    assert call(app, "GET", "/api/daily")[0] == 404
+    _written(tmp_path, "daily_draft", "2026-12-28", "draft")
+    _written(tmp_path, "daily", "2026-12-28", "recorded")
+    _written(tmp_path, "daily_draft", "2026-12-24", "older")
+    got = json.loads(call(app, "GET", "/api/daily")[2])
+    assert got["note"] == "recorded" and [x["draft"] for x in got["dates"]] == [False, True]
+    assert json.loads(call(app, "GET", "/api/daily?as_of=2026-12-24")[2])["note"] == "older"
+
+
+@pytest.mark.parametrize("body", [
+    {"symbol": "TCS", "day": "2026-12-01", "shares": 0, "price": 100},
+    {"symbol": "TCS", "day": "2026-12-01", "shares": 5, "price": -1},
+    {"symbol": "TCS", "day": "2026-12-01", "shares": 5, "price": 100, "side": "short"},
+    {"symbol": "TCS", "day": "soon", "shares": 5, "price": 100},
+])  # fmt: skip
+def test_a_wrong_purchase_is_refused_before_the_database(app, body):
+    assert call(app, "POST", "/api/trades", body)[0] == 422
+
+
+def test_a_purchase_of_an_unknown_company_is_refused(app):
+    assert call(app, "POST", "/api/trades", {"symbol": "NOPE", "day": "2026-12-01", "shares": 5, "price": 100})[0] == 404

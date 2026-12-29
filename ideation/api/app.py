@@ -22,7 +22,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from ideation.agents.facts import jsonable
+from ideation.agents.facts import fmt, jsonable
 from ideation.agents.view import table_view, view
 
 log = logging.getLogger("ideation.api")
@@ -167,6 +167,7 @@ def create_app(settings: Any = None, *, use_llm: bool = True) -> FastAPI:
     _system(app, st)
     _chat(app, st)
     _research(app, st)
+    _daily(app, st)
     _tools(app, st)
     return app
 
@@ -406,6 +407,106 @@ def _tools(app: FastAPI, st: State) -> None:
             n = conn.execute("delete from ideation.alert where alert_id = %s", (alert_id,)).rowcount
         if not n:
             raise HTTPException(404, "no such alert")
+        return {"ok": True}
+
+
+def dailies(settings: Any) -> list[dict[str, Any]]:
+    """Evening reports, newest first; a recorded one hides the draft of the same date."""
+    out = {}
+    for kind in ("daily_draft", "daily"):
+        for f in (settings.data_dir / "reports").glob(f"20??-??-??/{kind}/daily.json"):
+            out[f.parents[1].name] = {"as_of": f.parents[1].name, "draft": kind != "daily", "path": f}
+    return [out[k] for k in sorted(out, reverse=True)]
+
+
+class TradeAsk(BaseModel):
+    symbol: str = Field(min_length=1, max_length=40)
+    side: Literal["buy", "sell"] = "buy"
+    day: date
+    shares: int = Field(gt=0, le=100_000_000)
+    price: float = Field(gt=0, le=10_000_000)
+    charges: float | None = Field(default=None, ge=0, le=100_000_000)
+
+
+def _daily(app: FastAPI, st: State) -> None:
+    """Daily decisions, the agents, and the owner's own purchases."""
+    from ideation.db.writer import Writer
+    from ideation.ledger import trades as T
+
+    def open_db() -> Any:
+        return Writer.from_settings(st.settings).connect()
+
+    @app.get("/api/daily")
+    def daily(as_of: Annotated[date | None, Query()] = None) -> Any:
+        every = dailies(st.settings)
+        found = [p for p in every if as_of is None or p["as_of"] == str(as_of)]
+        if not found:
+            raise HTTPException(404, "no daily report has been written yet: run `ideation daily`")
+        return JSONResponse(json.loads(found[0]["path"].read_text(encoding="utf-8")) | {"dates": [{"as_of": p["as_of"], "draft": p["draft"]} for p in every]})
+
+    @app.get("/api/agents")
+    def agents(q: Annotated[str, Query(max_length=80)] = "", stance: Annotated[str, Query(max_length=40)] = "", tier: Literal["", "full", "price"] = "",
+               page: Annotated[int, Query(ge=0, le=1000)] = 0) -> dict[str, Any]:  # fmt: skip
+        where, args = ["active"], []
+        if q.strip():
+            where.append("(symbol ilike %s or name ilike %s or country = upper(%s))")
+            args += [q.strip() + "%", f"%{q.strip()}%", q.strip()]
+        for col, v in (("stance", stance), ("tier", tier)):
+            if v:
+                where.append(f"{col} = %s")
+                args.append(v)
+        cond = " and ".join(where)
+        with open_db() as conn:
+            tally = conn.execute("select tier, stance, count(*) from ideation.agent where active group by 1, 2 order by 1, 3 desc").fetchall()
+            n = conn.execute(f"select count(*) from ideation.agent where {cond}", args).fetchone()[0]
+            rows = conn.execute(f"select agent_id, symbol, name, country, tier, stance, reason, looked_on, woke_on from ideation.agent where {cond}"
+                                " order by tier, (state->>'mcap')::float desc nulls last, (state->>'traded_value_3m_usd')::float desc nulls last, agent_id limit 50 offset %s", [*args, 50 * page]).fetchall()  # fmt: skip
+        cols = ("agent_id", "symbol", "name", "country", "tier", "stance", "reason", "looked_on", "studied_on")
+        return jsonable({"total": sum(x[2] for x in tally), "tally": [{"tier": a, "stance": b, "n": c} for a, b, c in tally], "found": n, "page": page, "agents": [dict(zip(cols, r, strict=True)) for r in rows]})
+
+    @app.get("/api/agent/{agent_id}")
+    def agent(agent_id: str) -> Any:
+        with open_db() as conn:
+            r = conn.execute("select agent_id, symbol, name, country, tier, stance, reason, thesis, state, looked_on, woke_on from ideation.agent where agent_id = %s", (agent_id,)).fetchone()
+            if r is None:
+                raise HTTPException(404, "no such agent")
+            views = conn.execute("select day, stance, verdict, reason from ideation.agent_view where agent_id = %s order by day desc limit 60", (agent_id,)).fetchall()
+            events = conn.execute("select day, kind, text, url from ideation.agent_event where agent_id = %s order by day desc, event_id desc limit 60", (agent_id,)).fetchall()
+        cols = ("agent_id", "symbol", "name", "country", "tier", "stance", "reason", "thesis", "state", "looked_on", "studied_on")
+        return jsonable(dict(zip(cols, r, strict=True)) | {"views": [dict(zip(("day", "stance", "verdict", "reason"), v, strict=True)) for v in views],
+                                                          "events": [dict(zip(("day", "kind", "text", "url"), e, strict=True)) for e in events]})  # fmt: skip
+
+    @app.get("/api/trades")
+    def trades() -> Any:
+        with open_db() as conn:
+            t = T.read(conn, "own")
+        return jsonable([{"trade_id": r.trade_id, "symbol": r.symbol, "day": r.day, "side": r.side, "shares": f"{r.shares:,}", "price": fmt(r.price, "inr"), "charges": fmt(r.charges, "inr")} for r in t.itertuples()])
+
+    @app.post("/api/trades")
+    def add_trade(x: Annotated[TradeAsk, Body()]) -> dict[str, Any]:
+        import pandas as pd
+
+        from ideation.portfolio.config import load_costs
+
+        m = st.one(x.symbol)
+        if x.day > datetime.now().date():
+            raise HTTPException(422, "the day is in the future")
+        with open_db() as conn:
+            t = T.read(conn, "own")
+            paid = T.charges(x.side, x.shares * x.price, load_costs(st.settings.config_dir)) if x.charges is None else x.charges
+            new = {"trade_id": 10**12, "company_id": m.company_id, "symbol": m.symbol, "day": x.day, "side": x.side, "shares": x.shares, "price": x.price, "charges": paid, "rec_id": None}
+            try:
+                T.positions(pd.concat([t, pd.DataFrame([new])], ignore_index=True) if len(t) else pd.DataFrame([new]), st.engine.base.prices)
+            except (ValueError, ZeroDivisionError):
+                raise HTTPException(422, f"you held fewer than {x.shares} shares of {m.symbol} on that day") from None
+            return {"trade_id": T.add(conn, "own", m.company_id, m.symbol, x.day, x.side, x.shares, x.price, paid)}
+
+    @app.delete("/api/trades/{trade_id}")
+    def drop_trade(trade_id: int) -> dict[str, Any]:
+        with open_db() as conn:
+            n = conn.execute("delete from ideation.trade where trade_id = %s and book = 'own'", (trade_id,)).rowcount
+        if not n:
+            raise HTTPException(404, "no such purchase or sale of yours")
         return {"ok": True}
 
 

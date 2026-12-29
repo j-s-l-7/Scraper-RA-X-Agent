@@ -214,12 +214,14 @@ def weekly_cmd(
             engine = Engine(settings, use_llm=False, today=today)
             weights = {int(k): float(w) for k, w in conn.execute("select w.company_id, w.w from ideation.portfolio_weight w where w.portfolio_id = (select max(p.portfolio_id) from ideation.portfolio p"
                        " where p.capital_inr = %s and p.profile = 'balanced' and p.as_of = %s)", (BOOK, as_of)).fetchall()}  # fmt: skip
+            moved = conn.execute("select sum(abs(coalesce(w.w, 0) - coalesce(w.w_prev, 0))) / 2, count(w.w_prev) from ideation.portfolio_weight w where w.portfolio_id = (select max(p.portfolio_id)"
+                                 " from ideation.portfolio p where p.capital_inr = %s and p.profile = 'balanced' and p.as_of = %s)", (BOOK, as_of)).fetchone()  # fmt: skip
             memos = write_memos(settings, decisions, dossiers, say) if llm else {}
             if not draft and not published:
                 say(f"{_record(conn, run.run_id, as_of, decisions, views, weights)} entries added to the track record")
             t = base.table
             pack = Pack(as_of, today, decisions, dossiers, engine.market(), engine.risk(BOOK), engine.record(), build.unranked(base, ranks), checks,
-                        {i: (str(t.loc[i, "name"]), str(t.loc[i, "industry_group"])) for i in want}, weights, memos, failed, draft and not published,
+                        {i: (str(t.loc[i, "name"]), str(t.loc[i, "industry_group"])) for i in want}, weights, float(moved[0]) if moved[1] else None, memos, failed, draft and not published,
                         {"run_id": run.run_id, "predict_run": pred_run, "ideas_run": ideas_run, "snap_id": base.snap_id})  # fmt: skip
             out = settings.data_dir / "reports" / str(as_of) / ("weekly_draft" if pack.draft else "weekly")
             (out / "companies").mkdir(parents=True, exist_ok=True)
@@ -241,14 +243,14 @@ def _bars(settings: Any, Q: Any) -> pd.DataFrame:  # noqa: N803
 def as_json(p: Any, view: Any) -> dict[str, Any]:
     """The pack for the API and the viewer: finished text, no numbers left to format."""
     from ideation.agents.facts import fmt, jsonable
-    from ideation.weekly.pack import COLUMNS, MODEL_NOTE, RULES, UNITS, _row
+    from ideation.weekly.pack import BACKTEST_NOTE, COLUMNS, MODEL_NOTE, RULES, UNITS, _row
 
     lists = [{"company_id": d.company_id, "symbol": d.symbol, "name": p.names[d.company_id][0], "horizon": d.horizon, "action": d.action, "side": d.side, "rank": d.rank,
               "conviction": d.conviction, "issued": d.issued, "excess": fmt(d.excess, "%+") if d.excess is not None else "", "reasons": list(d.reasons),
               "cells": ["" if (x := fmt(v, u)) == "n/a" else x for v, u in zip(_row(p, d), UNITS, strict=True)]} for d in p.decisions]  # fmt: skip
     return jsonable({
         "as_of": p.as_of, "written": p.today, "draft": p.draft, "meta": p.meta, "columns": COLUMNS, "decisions": lists, "memos": {str(k): v for k, v in p.memos.items()},
-        "market": view(p.market), "risk": view(p.risk) if p.risk else None, "record": p.record, "model_note": MODEL_NOTE, "rules": list(RULES),
+        "market": view(p.market), "risk": view(p.risk) if p.risk else None, "record": p.record, "model_note": f"{MODEL_NOTE} {BACKTEST_NOTE}", "rules": list(RULES),
         "gates": [{"name": g.name, "ok": g.ok, "detail": g.detail} for g in p.gates],
         "unranked": [{"symbol": r.symbol, "name": r.name_, "group": r.industry_group, "mcap": fmt(r.mcap, "cr"), "why": r.reason} for r in p.unranked.rename(columns={"name": "name_"}).itertuples()],
     })  # fmt: skip

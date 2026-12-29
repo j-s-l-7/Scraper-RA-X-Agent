@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """What the price implies: multiples against history and peers, the growth or return it assumes, and scenarios.
 
 Discount rates follow the portfolio's own settings (``config/profiles.yaml``: 7% risk-free rate, 5% equity premium).
@@ -12,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from ideation.agents import technical as T
-from ideation.agents.context import Company
+from ideation.agents.context import Company, core_profit
 from ideation.agents.facts import Section, Table
 from ideation.agents.fundamentals import NEUTRAL_TAX, SRC
 from ideation.agents.universe import METRICS
@@ -123,6 +124,7 @@ def valuation(c: Company) -> Section:
     else:
         _priced_in(c, s, src)
     _scenarios(c, s)
+    _cycle(c, s, src)
     _checks(s, c.lender)
     return s
 
@@ -316,6 +318,23 @@ def _checks(s: Section, lender: bool) -> None:
         s.check(
             "fcf", "No free cash flow", "bad", "{val.fcf_yield} of market value a year on average over three years", 1
         )
+
+
+PEAK, SLUMP = 1.8, 0.6
+
+
+def _cycle(c: Company, s: Section, src: str) -> None:
+    """Warn when a cyclical company earns far more than usual: its P/E looks low exactly then."""
+    past = core_profit(c.years).dropna().tail(5) if len(c.years) else pd.Series(dtype=float)
+    now, mcap = c.number("np_ttm"), c.number("mcap")
+    if len(past) < 5 or not now or not mcap or past.mean() <= 0:
+        return
+    fell = bool((past.to_numpy()[1:] < SLUMP * past.to_numpy()[:-1]).any())
+    if fell and now >= PEAK * past.mean():
+        s.add("peak", "Profit of the last four quarters against its five-year average", now / past.mean(), "x", c.ctx.as_of, src)
+        s.add("pe_avg", "P/E on the average profit of five years", mcap / past.mean(), "x", c.ctx.as_of, src)
+        s.check("cycle", "Profit may be at a peak", "bad", "{val.peak} its five-year average in a business whose profit has "
+                "slumped before; on average profit the P/E is {val.pe_avg}", 2)  # fmt: skip
 
 
 def judge_implied(s: Section, delivered: float | None, roic_3y: float | None = None) -> None:

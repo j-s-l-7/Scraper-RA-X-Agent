@@ -82,10 +82,14 @@ def thesis(c: Company, d: Dossier, skip: tuple[str, ...] = ()) -> Section:
         for k in group[:POINTS]:
             s.say(f"{name}: {line_of(k)}", d)
     if "val" not in skip:
+        falls = (d.get("val.implied_roic") or 0) < (d.get("val.roic") or 0)
         for t in (
             "What you must believe: profit grows {val.implied} a year for ten years. It delivered "
             "{val.delivered} over five.",
-            "What you must believe: return on capital rises to {val.implied_roic} from {val.roic}.",
+            "What you must believe: a return on capital of {val.implied_roic} is enough for this price; it earned "
+            "{val.roic} last year."
+            if falls
+            else "What you must believe: return on capital rises to {val.implied_roic} from {val.roic}.",
             "What you must believe: return on equity reaches {val.implied_roe}. It earned {val.roe_now} "
             "over three years.",
         ):

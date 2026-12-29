@@ -56,12 +56,16 @@ def test_open_calls_are_held_in_the_band_and_not_issued_again() -> None:
 
 
 @pytest.mark.parametrize(("change", "word"), [
-    ({"stop": 101.0}, "stop"), ({"rank": {"1Y": 0.6, "3M": 0.9}}, "top 30%"), ({"promoter_qoq": -3.0}, "Promoters"), ({"tradable": False}, "liquid"),
+    ({"stop": 101.0}, "stop"), ({"rank": {"1Y": 0.6, "3M": 0.9}}, "top 30%"), ({"promoter_qoq": -3.0}, "Promoters"), ({"tradable": False, "still_liquid": False}, "trades enough"),
     ({"rank": {"1Y": None, "3M": None}}, "no longer ranks"),
 ])  # fmt: skip
 def test_exit_triggers(change, word) -> None:
     d = one([], [call()], **change)
     assert d.action == "EXIT" and word in " ".join(d.reasons)
+
+
+def test_a_held_name_at_the_floor_stays() -> None:
+    assert one([], [call()], tradable=False).action == "HOLD"
 
 
 def test_expiry_and_side_change() -> None:

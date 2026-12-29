@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Any
 
@@ -20,6 +20,12 @@ MODEL_NOTE = (
     "No tested model has passed the promotion test (0 of 103 trials). The lists come from a simple composite that is itself weak: "
     "its average yearly rank correlation with later returns is 0.029 over one year (5 test dates, standard error 0.017) and 0.100 "
     "over three months (138 overlapping dates, standard error 0.023). Treat the order as a weak tilt and read the case for each name."
+)
+BACKTEST_NOTE = (
+    "Replayed over June 2020 to June 2025 (five yearly selections), the model book did not beat chance: it returned less than the median "
+    "random book of the same size, and names the ranking chose did +0.3 points a year against the liquid pool they came from (90% range "
+    "-8.0 to +10.0). Its lead over the Nifty 500 in those years is a small-company effect that random books shared. What this pack adds is the "
+    "research on each company and the discipline of the rules, not a proven edge in the ranking."
 )
 RULES = (
     "NEW: on the buy list, liquid, the two horizons do not disagree and the evidence on the company is not cautious.",
@@ -49,6 +55,8 @@ class Pack:
     names: dict[int, tuple[str, str]]
     """company_id -> (name, industry group)"""
     weights: dict[int, float] = field(default_factory=dict)
+    turnover: float | None = None
+    """one-way share of the model book that changes against the last one"""
     memos: dict[int, str] = field(default_factory=dict)
     failed: list[tuple[int, str]] = field(default_factory=list)
     draft: bool = True
@@ -102,7 +110,7 @@ def first_page(p: Pack) -> str:
     s = p.market.sections.get("summary")
     if s:
         out.append("## The market in brief\n\n" + "\n".join(f"- {p.market.render(x)}" for x in s.lines))
-    out.append(f"## How far to trust this\n\n{MODEL_NOTE}")
+    out.append(f"## How far to trust this\n\n{MODEL_NOTE}\n\n{BACKTEST_NOTE}")
     return "\n\n".join(out)
 
 
@@ -126,7 +134,10 @@ def note(p: Pack, cid: int, actions: Iterable[Decision]) -> str:
     parts = [f"### {d.name} ({d.symbol})", f"{said}. Full page: `companies/{file_name(d.symbol)}`."]
     if cid in p.memos:
         parts.append(p.memos[cid])
-    parts += [section_md(d.sections[k], d, level=4) for k in ("thesis", "peers") if k in d.sections]
+    parts.append(section_md(d.sections["thesis"], d, level=4))
+    if "peers" in d.sections:  # the comparison only; the full page has every measure and the rivals' own words
+        s = d.sections["peers"]
+        parts.append(section_md(replace(s, tables=s.tables[:1], quotes=[], gaps=[]), d, level=4))
     return "\n\n".join(parts)
 
 
@@ -150,6 +161,8 @@ def report(p: Pack) -> str:
         out.append("## The model book")
         if held:
             out.append("The book is built from the ranking alone. This week's rules disagree with it on: " + ", ".join(f"{d.symbol} ({d.action})" for d in held) + ".")
+        if p.turnover is not None:
+            out.append(f"Moving from the last book to this one changes {100 * p.turnover:.0f}% of it. The optimiser's 60% cap applies to its first pass only, so a book can exceed it.")
         out += [section_md(s, p.risk, level=3) for s in p.risk.sections.values()]
     out.append(p.record.replace("\n## ", "\n### ").replace("# Recommendation track record", "## Track record", 1))
     u = p.unranked

@@ -125,7 +125,7 @@ def render_pick(res: dict[str, Any], meta: dict[str, Any]) -> str:
     if res.get("backtest"):
         b = res["backtest"]
         out += ["## Backtested risk of a single pick", "",
-                f"Replayed at {b['n_anchors']} counted June anchors (n = {b['n_anchors']}: a handful of outcomes is an illustration, not a distribution). "
+                f"Replayed at {b['n_anchors']} counted June anchors; the figures rest on {b.get('n_outcomes', b['n_anchors'])} outcomes ({b.get('outcomes_basis', 'one pick a year')}) that share {b['n_anchors']} market years, so they illustrate and do not measure. "
                 f"1Y outcomes: median {b['median']:.1%}, P10 {b['p10']:.1%}, P90 {b['p90']:.1%}, P(loss) {b['p_loss']:.0%}, P(< -20%) {b['p_lt_m20']:.0%}. "
                 f"Random-eligible-stock null (pooled draws): median {b['null_median']:.1%}, P10 {b['null_p10']:.1%}, P90 {b['null_p90']:.1%}, "
                 f"P(loss) {b['null_p_loss']:.0%}, P(< -20%) {b['null_p_lt_m20']:.0%}.", ""]  # fmt: skip

@@ -55,6 +55,8 @@ class View:
     rank: dict[str, float | None]
     """horizon -> share of ranked names below it, 0 to 1; None when it is not ranked"""
     tradable: bool = True
+    still_liquid: bool = True
+    """a lower floor for names already held, so a name at the floor does not come and go"""
     verdict: str | None = None
     score: float | None = None
     against: tuple[str, ...] = ()
@@ -95,9 +97,9 @@ def exits(o: Open, v: View) -> list[str]:
         return out
     if v.stop and v.close and v.close < v.stop:
         out.append(f"It closed below the stop it was issued with (Rs {v.stop:,.1f}; last close Rs {v.close:,.1f}).")
-    if not v.tradable:
-        out.append("It is no longer liquid enough to trade under the rules.")
-    if p is None and v.tradable and not v.event:
+    if not v.still_liquid:
+        out.append("It no longer trades enough: under half the liquidity floor.")
+    if p is None and v.still_liquid and not v.event:
         out.append(f"The model no longer ranks it: {v.unranked or 'too few inputs'}.")
     if p is not None and p < KEEP_RANK and not v.event:
         out.append(f"It fell out of the top 30% over {WORDS[o.horizon]}.")
@@ -168,7 +170,7 @@ def decide(ideas: Iterable[Idea], opens: Iterable[Open], views: dict[int, View])
                 put(i.company_id, i.symbol, i.horizon, "AVOID", "avoid", [f"Number {i.rank} on the {WORDS[i.horizon]} avoid list."], **kw)
             continue
         back = holds_back(i, v, avoided)
-        first = f"Number {i.rank} on the {WORDS[i.horizon]} list" + (f"; scored well on {', '.join(i.drivers[:3])}." if i.drivers else ".")
+        first = f"Number {i.rank} on the {WORDS[i.horizon]} list" + (f"; scored well on {'; '.join(i.drivers[:3])}." if i.drivers else ".")
         put(i.company_id, i.symbol, i.horizon, "WATCH" if back else "NEW", "long", [*back, first] if back else [first], **kw)
     order = {a: n for n, a in enumerate(ACTIONS)}
     return sorted(out.values(), key=lambda d: (d.horizon != "1Y", order[d.action], d.side == "avoid", d.rank or 999, d.symbol))

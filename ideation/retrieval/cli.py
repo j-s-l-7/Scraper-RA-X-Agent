@@ -94,6 +94,10 @@ def summary_cmd(
     latest, nodes = next((f for f in found if f[1]), (None, []))
     if not nodes:
         raise typer.BadParameter(f"no readable {_LATEST[doc]} for {symbol.upper()}")
+    newest = pick(docs, [_LATEST[doc]], None)
+    skipped = [str(d["period_label"]) for d in newest[: newest.index(latest)]]
+    if skipped:
+        typer.echo(f"Note: newer catalogued documents have no readable file: {', '.join(skipped)}")
     root = nodes[-1]
     typer.echo(f"{symbol.upper()} {latest['period_label']}, pages {root.page_from}-{root.page_to}\n\n{root.text}")
     for n in [n for n in nodes if n.level == max(1, root.level - 1) and n is not root]:

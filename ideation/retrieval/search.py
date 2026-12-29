@@ -189,7 +189,8 @@ class Library(ix.IndexStore):
         if not path.is_file():
             return SearchResult(query, [], mode, "this company is not indexed yet")
         where, args = _where(doc_types, since, shas)
-        with closing(sqlite3.connect(path, timeout=60)) as conn:
+        with closing(sqlite3.connect(path, timeout=60, isolation_level=None)) as conn:
+            conn.execute("begin")  # one view of the index, even if a build commits while we read
             lists: dict[str, list[int]] = {}
             n_strict = 0
             if mode != "vectors":

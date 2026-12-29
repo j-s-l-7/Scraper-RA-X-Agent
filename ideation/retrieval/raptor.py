@@ -117,24 +117,25 @@ def group(headings: Sequence[str], vectors: np.ndarray) -> list[range]:
 
 
 def _abstract(llm: LlmClient, shown: Sequence[str], source: str) -> str | None:
-    """A rewritten summary, or None when the model fails or writes a figure the source does not have."""
+    """A rewritten summary, or None when it has a figure the source does not have. Raises :class:`LlmError`."""
     body = "\n\n".join(t.replace("</document>", " ") for t in shown)
-    try:
-        reply = llm.json(
-            task="doc_summary", version=VERSION, system=_SYSTEM, user=f"<document>\n{body}\n</document>",
-            schema=_SCHEMA, max_tokens=800,
-        )  # fmt: skip
-    except LlmError:
-        return None
+    reply = llm.json(
+        task="doc_summary", version=VERSION, system=_SYSTEM, user=f"<document>\n{body}\n</document>",
+        schema=_SCHEMA, max_tokens=800,
+    )  # fmt: skip
     text = reply.data["summary"].strip()
     return text if text and figures(text) <= figures(source) else None
 
 
 def build(
-    passages: Sequence[tuple[int, str, str]], embedder: Embedder | None = None, llm: LlmClient | None = None
+    passages: Sequence[tuple[int, str, str]],
+    embedder: Embedder | None = None,
+    llm: LlmClient | None = None,
+    errors: list[str] | None = None,
 ) -> list[Node]:
     """``passages`` are ``(page, heading, text)`` of one document in order. Level 1 summarises passages, each level
-    above summarises the one below, and the last node is the root."""
+    above summarises the one below, and the last node is the root. A model failure (budget, network) is added to
+    ``errors`` and that group gets the extractive summary."""
     # (page_from, page_to, heading, text shown to the summariser, all passage text underneath)
     items = [(page, page, heading, text, text) for page, heading, text in passages]
     nodes: list[Node] = []
@@ -148,7 +149,14 @@ def build(
             part = [items[i] for i in members]
             shown = [t[3] for t in part]
             source = "\n".join(t[4] for t in part)
-            text = (_abstract(llm, shown, source) if llm else None) or extract(shown, embedder)
+            text = None
+            if llm:
+                try:
+                    text = _abstract(llm, shown, source)
+                except LlmError as exc:
+                    if errors is not None:
+                        errors.append(str(exc))
+            text = text or extract(shown, embedder)
             nodes.append(Node(level, seq, part[0][0], part[-1][1], text))
             above.append((part[0][0], part[-1][1], part[0][2], text, source))
         items = above
@@ -176,7 +184,10 @@ def summarize(store: ix.IndexStore, company_id: int, sha: str, llm: LlmClient | 
         passages = conn.execute(
             "select page, heading, text from chunk where doc_id = ? order by seq", (row[0],)
         ).fetchall()
-        nodes = build(passages, store.embedder, llm)
+        errors: list[str] = []
+        nodes = build(passages, store.embedder, llm, errors)
+        if errors:  # not kept, so the model is asked again next time (its good replies are cached by the client)
+            return nodes
         conn.execute("begin immediate")
         if conn.execute("select 1 from doc where id = ? and sha = ?", (row[0], sha)).fetchone():
             conn.executemany(

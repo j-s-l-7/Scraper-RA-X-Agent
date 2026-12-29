@@ -6,7 +6,7 @@ from datetime import date
 
 import pytest
 
-from ideation.llm.client import LlmClient, RawReply
+from ideation.llm.client import LlmClient, LlmError, RawReply
 from ideation.retrieval import raptor
 from ideation.retrieval.digest import digest
 from ideation.retrieval.search import Library, terms_of
@@ -155,3 +155,18 @@ def test_summaries_are_cached_and_dropped_with_their_document(library) -> None:
     assert raptor.summarize(library, 1, "new") == nodes
     library.ensure(1, DOCS[:1], reader(PAGES))
     assert raptor.summarize(library, 1, "new") == []
+
+
+def test_a_model_failure_is_not_cached_as_the_models_summary(library, tmp_path) -> None:
+    class Flaky(Provider):
+        calls = 0
+
+        def complete(self, *args):
+            self.calls += 1
+            if self.calls == 1:
+                raise LlmError("down")
+            return super().complete(*args)
+
+    llm = LlmClient([Flaky("Demand stayed firm.")], tmp_path / "llm")
+    assert raptor.summarize(library, 1, "new", llm)[-1].text != "Demand stayed firm."
+    assert raptor.summarize(library, 1, "new", llm)[-1].text == "Demand stayed firm."

@@ -28,10 +28,10 @@ BACKTEST_NOTE = (
     "research on each company and the discipline of the rules, not a proven edge in the ranking."
 )
 RULES = (
-    "NEW: on the buy list, liquid, the two horizons do not disagree and the evidence on the company is not cautious.",
+    "NEW: on the buy list, liquid, it does not rank in the bottom 30% over the other horizon, promoters have not just sold, and the evidence on the company is not cautious.",
     "WATCH: on the buy list, but something holds it back; the reason is given.",
     "HOLD: issued earlier and no exit trigger has fired. A name is kept while it ranks in the top 30%.",
-    "EXIT: closed below its stop, left the top 30%, promoters sold more than two points in a quarter, too illiquid, or the holding period ended.",
+    "EXIT: closed below its stop, left the top 30%, promoters sold more than two points in a quarter reported after the call, trades too little, or the holding period ended.",
     "AVOID: at the bottom of the ranking. It is not a suggestion to sell short.",
 )
 LEFT_OUT = (
@@ -157,10 +157,11 @@ def report(p: Pack) -> str:
     out.append("## The market in detail")
     out += [section_md(s, p.market, level=3) for k, s in p.market.sections.items() if k != "summary"]
     if p.risk:
-        held = [d for d in p.decisions if d.action in ("WATCH", "EXIT", "AVOID") and d.horizon == "1Y" and d.company_id in p.weights]
+        cautious = {d.company_id for d in p.decisions if (x := p.dossiers.get(d.company_id)) and x.get("thesis.verdict") == "cautious"}
+        held = [d for d in p.decisions if (d.action in ("WATCH", "EXIT", "AVOID") or d.company_id in cautious) and d.horizon == "1Y" and d.company_id in p.weights]
         out.append("## The model book")
         if held:
-            out.append("The book is built from the ranking alone. This week's rules disagree with it on: " + ", ".join(f"{d.symbol} ({d.action})" for d in held) + ".")
+            out.append("The book is built from the ranking alone. This week's rules disagree with it on: " + ", ".join(f"{d.symbol} ({d.action if d.action != 'HOLD' else 'HOLD, but add no more'})" for d in held) + ".")
         if p.turnover is not None:
             out.append(f"Moving from the last book to this one changes {100 * p.turnover:.0f}% of it. The optimiser's 60% cap applies to its first pass only, so a book can exceed it.")
         out += [section_md(s, p.risk, level=3) for s in p.risk.sections.values()]

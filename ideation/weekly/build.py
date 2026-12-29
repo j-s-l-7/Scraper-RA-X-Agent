@@ -16,6 +16,7 @@ from ideation.agents.facts import Dossier
 from ideation.agents.relative import unranked_reason
 from ideation.agents.thesis import line_of, scored
 from ideation.agents.universe import FLOORS, tradable
+from ideation.pit.lags import shp_available_from
 from ideation.weekly.policy import Open, View
 
 WORKERS = 3
@@ -80,6 +81,14 @@ def stop_today(base: Base, company_id: int, levels: dict[str, Any]) -> float | N
     return float(stop) * float(px.iloc[-1]) / float(raw.iloc[-1]) if len(raw) and len(px) else None
 
 
+def promoters_public_on(d: Dossier | None) -> str:
+    """The day the promoter figure in use was due to be public, by the same lag rule the features use."""
+    for f in d.sections["own"].facts if d and "own" in d.sections else ():
+        if f.key.split(".")[-1] == "prom_qoq" and f.as_of:
+            return shp_available_from(f.as_of).isoformat()
+    return ""
+
+
 def view_of(base: Base, company_id: int, ranks: dict[str, pd.Series], d: Dossier | None, opened: Open | None) -> View:
     row = base.table.loc[company_id]
     ok = bool(tradable(base.table.loc[[company_id]]).iloc[0])
@@ -98,6 +107,7 @@ def view_of(base: Base, company_id: int, ranks: dict[str, pd.Series], d: Dossier
         close=float(px.iloc[-1]) if len(px) else None,
         stop=stop_today(base, company_id, opened.levels) if opened else None,
         promoter_qoq=float(sold) if pd.notna(sold) else None,
+        promoter_known=promoters_public_on(d),
         unranked=unranked_reason(row) if ok else "below the liquidity floor",
     )
 

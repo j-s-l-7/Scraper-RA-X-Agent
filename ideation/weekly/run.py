@@ -100,6 +100,15 @@ def _recorded(conn: Any, as_of: date) -> list[P.Decision]:
                        r["levels"] or {}, (r["levels"] or {}).get("issued"), (r["levels"] or {}).get("excess")) for r in rows.to_dict("records")]  # fmt: skip
 
 
+def _turnover(conn: Any, as_of: date) -> float | None:
+    """One-way change from the newest book of an earlier date to this one; names dropped to nothing count too."""
+    sql = ("select w.company_id, w.w from ideation.portfolio_weight w where w.portfolio_id = (select max(p.portfolio_id) from ideation.portfolio p"
+           " where p.capital_inr = %s and p.profile = 'balanced' and p.as_of = {})")  # fmt: skip
+    now = dict(conn.execute(sql.format("%s"), (BOOK, as_of)).fetchall())
+    old = dict(conn.execute(sql.format("(select max(as_of) from ideation.portfolio where capital_inr = %s and profile = 'balanced' and as_of < %s)"), (BOOK, BOOK, as_of)).fetchall())
+    return sum(abs(float(now.get(i, 0) or 0) - float(old.get(i, 0) or 0)) for i in {*now, *old}) / 2 if now and old else None
+
+
 def _record(conn: Any, run_id: int, as_of: date, ds: list[P.Decision], views: dict[int, P.View], weights: dict[int, float]) -> int:
     from ideation.ledger.book import Rec, record
 
@@ -214,14 +223,13 @@ def weekly_cmd(
             engine = Engine(settings, use_llm=False, today=today)
             weights = {int(k): float(w) for k, w in conn.execute("select w.company_id, w.w from ideation.portfolio_weight w where w.portfolio_id = (select max(p.portfolio_id) from ideation.portfolio p"
                        " where p.capital_inr = %s and p.profile = 'balanced' and p.as_of = %s)", (BOOK, as_of)).fetchall()}  # fmt: skip
-            moved = conn.execute("select sum(abs(coalesce(w.w, 0) - coalesce(w.w_prev, 0))) / 2, count(w.w_prev) from ideation.portfolio_weight w where w.portfolio_id = (select max(p.portfolio_id)"
-                                 " from ideation.portfolio p where p.capital_inr = %s and p.profile = 'balanced' and p.as_of = %s)", (BOOK, as_of)).fetchone()  # fmt: skip
+            turnover = _turnover(conn, as_of)
             memos = write_memos(settings, decisions, dossiers, say) if llm else {}
             if not draft and not published:
                 say(f"{_record(conn, run.run_id, as_of, decisions, views, weights)} entries added to the track record")
             t = base.table
             pack = Pack(as_of, today, decisions, dossiers, engine.market(), engine.risk(BOOK), engine.record(), build.unranked(base, ranks), checks,
-                        {i: (str(t.loc[i, "name"]), str(t.loc[i, "industry_group"])) for i in want}, weights, float(moved[0]) if moved[1] else None, memos, failed, draft and not published,
+                        {i: (str(t.loc[i, "name"]), str(t.loc[i, "industry_group"])) for i in want}, weights, turnover, memos, failed, draft and not published,
                         {"run_id": run.run_id, "predict_run": pred_run, "ideas_run": ideas_run, "snap_id": base.snap_id})  # fmt: skip
             out = settings.data_dir / "reports" / str(as_of) / ("weekly_draft" if pack.draft else "weekly")
             (out / "companies").mkdir(parents=True, exist_ok=True)

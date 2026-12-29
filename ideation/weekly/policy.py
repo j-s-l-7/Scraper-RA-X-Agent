@@ -67,6 +67,8 @@ class View:
     """the stop of the open call, on today's share basis"""
     sma50: float | None = None
     promoter_qoq: float | None = None
+    promoter_known: str = ""
+    """the day the last shareholding pattern was due to be public (ISO); a call can only end on news later than itself"""
     unranked: str = ""
 
 
@@ -103,9 +105,13 @@ def exits(o: Open, v: View) -> list[str]:
         out.append(f"The model no longer ranks it: {v.unranked or 'too few inputs'}.")
     if p is not None and p < KEEP_RANK and not v.event:
         out.append(f"It fell out of the top 30% over {WORDS[o.horizon]}.")
-    if v.promoter_qoq is not None and v.promoter_qoq <= PROMOTER_SOLD_PP:
-        out.append(f"Promoters cut their holding by {-v.promoter_qoq:.1f} points in the last reported quarter.")
+    if promoters_sold(v) and v.promoter_known > o.issued:
+        out.append(f"Promoters cut their holding by {-(v.promoter_qoq or 0):.1f} points in the quarter reported since the call.")
     return out
+
+
+def promoters_sold(v: View) -> bool:
+    return v.promoter_qoq is not None and v.promoter_qoq <= PROMOTER_SOLD_PP
 
 
 def holds_back(i: Idea, v: View, avoided: set[tuple[int, str]]) -> list[str]:
@@ -118,6 +124,10 @@ def holds_back(i: Idea, v: View, avoided: set[tuple[int, str]]) -> list[str]:
     other = "3M" if i.horizon == "1Y" else "1Y"
     if (i.company_id, other) in avoided:
         out.append(f"The model's {WORDS[other]} list says avoid, so the two horizons disagree.")
+    elif (p := v.rank.get(other)) is not None and p <= AVOID_KEEP:
+        out.append(f"It ranks in the bottom 30% over {WORDS[other]}, so the two horizons disagree.")
+    if promoters_sold(v):
+        out.append(f"Promoters cut their holding by {-(v.promoter_qoq or 0):.1f} points in the last reported quarter.")
     if v.verdict == "cautious":
         why = f" ({'; '.join(v.against[:3])})" if v.against else ""
         out.append(f"The evidence on the company is cautious{why}.")
@@ -151,6 +161,8 @@ def decide(ideas: Iterable[Idea], opens: Iterable[Open], views: dict[int, View])
         note = ["Still on the list." if i else "Off the top of the list, but still in the top 30%, so it is kept."]
         if v.event:
             note.append(f"Its rank is not reliable: {v.event}.")
+        if promoters_sold(v):
+            note.append(f"Promoters had already cut their holding by {-(v.promoter_qoq or 0):.1f} points when the call was issued.")
         if v.verdict == "cautious":
             note.append("The evidence has turned cautious" + (f" ({'; '.join(v.against[:2])})" if v.against else "") + ": no more should be added.")
         put(o.company_id, o.symbol, o.horizon, "HOLD", "long", note, **kw)

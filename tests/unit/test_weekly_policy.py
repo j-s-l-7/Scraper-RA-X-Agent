@@ -49,6 +49,32 @@ def test_horizons_that_disagree_are_watched() -> None:
     assert got == {"1Y": "WATCH", "3M": "AVOID"}
 
 
+def test_a_name_near_the_bottom_on_the_other_horizon_is_watched() -> None:
+    d = one([idea()], rank={"1Y": 0.95, "3M": 0.06})
+    assert d.action == "WATCH" and "bottom 30%" in d.reasons[0]
+
+
+def test_promoter_selling_known_before_the_call_does_not_close_it() -> None:
+    old = {"promoter_qoq": -3.0, "promoter_known": "2026-10-22"}
+    assert one([], [call()], **old).action == "HOLD" and one([idea()], **old).action == "WATCH"
+    assert one([], [call()], promoter_qoq=-3.0, promoter_known="2027-01-22").action == "EXIT"
+
+
+@pytest.mark.parametrize("change", [
+    {}, {"promoter_qoq": -3.0, "promoter_known": "2026-10-22"}, {"tradable": False}, {"rank": {"1Y": 0.95, "3M": 0.05}}, {"rank": {"1Y": 0.02, "3M": 0.95}},
+    {"verdict": "cautious"}, {"event": "a business was separated"}, {"rank": {"1Y": 0.95, "3M": None}},
+])  # fmt: skip
+def test_a_call_issued_now_is_not_closed_on_the_same_facts(change) -> None:
+    for i in (idea(), idea("3M"), idea("1Y", "avoid")):
+        p = change.get("rank", GOOD.rank)[i.horizon]
+        if p is None or (p < 0.3) != (i.side == "avoid"):
+            continue  # the lists come from the ranks: buys sit at the top, avoids at the bottom
+        first = one([i], **change)
+        if first.action in ("NEW", "AVOID"):
+            again = one([i], [Open(1, "S1", i.horizon, i.side, "2026-12-24", {"stop": 80.0}, "open")], **change)
+            assert again.action == "HOLD", (change, i, again.reasons)
+
+
 def test_open_calls_are_held_in_the_band_and_not_issued_again() -> None:
     assert one([idea()], [call()]).action == "HOLD"
     d = one([], [call()], rank={"1Y": 0.72, "3M": None})
@@ -56,7 +82,7 @@ def test_open_calls_are_held_in_the_band_and_not_issued_again() -> None:
 
 
 @pytest.mark.parametrize(("change", "word"), [
-    ({"stop": 101.0}, "stop"), ({"rank": {"1Y": 0.6, "3M": 0.9}}, "top 30%"), ({"promoter_qoq": -3.0}, "Promoters"), ({"tradable": False, "still_liquid": False}, "trades enough"),
+    ({"stop": 101.0}, "stop"), ({"rank": {"1Y": 0.6, "3M": 0.9}}, "top 30%"), ({"promoter_qoq": -3.0, "promoter_known": "2027-01-22"}, "Promoters"), ({"tradable": False, "still_liquid": False}, "trades enough"),
     ({"rank": {"1Y": None, "3M": None}}, "no longer ranks"),
 ])  # fmt: skip
 def test_exit_triggers(change, word) -> None:

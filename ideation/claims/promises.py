@@ -58,7 +58,7 @@ class Promise:
 class Event:
     topic: str
     kind: str
-    """'done' or 'late'."""
+    """'done': the only kind. "There was some delay at the plant" was tried and too often meant another project."""
     text: str
     page: int
     speaker: str
@@ -86,7 +86,6 @@ _ACTS: dict[str, str] = {
                 r"(?:be(?:come)?|go|come|going|coming)\s+(?:fully\s+)?(?:operational|live|on[- ]?stream|functional)|operationali[sz](?:e|ed|ing)|(?:commencement|start) of (?:commercial )?(?:production|operations))",
     COMPLETE: r"(?:complet(?:e|ed|ing|ion))",
 }  # fmt: skip
-_DEAL = r"(?:demerger|de-merger|merger|amalgamation|listing|ipo|qip|rights issue|preferential issue|acquisition|divestment|stake sale|slump sale|scheme of arrangement)"
 _GAP = r"(?:(?!\b(?:once|after|when|if|until|unless|which was|who|because|already|has been|have been|was|were|we have)\b)[^;:?]){0,90}?"
 FORWARD = {
     **{k: _rx(rf"\b(?P<fut>{_FUT})\b{_GAP}\b(?P<act>{a})\b|\b(?P<act2>{a})\b(?:(?!\b(?:once|after|when|if|until)\b)[^;:?,]){{0,60}}?\b(?:is|are|will|should|remains?)\s+(?:be\s+|also\s+|now\s+)?(?P<fut2>expected|planned|scheduled|targeted|slated|likely|on (?:track|schedule)|happen|take place|start|begin|be)\b") for k, a in _ACTS.items()},
@@ -101,7 +100,7 @@ _HEDGE = _rx(
 )
 _OTHERS = _rx(
     r"\b(?:they|he|she|you (?:will|can|should|have)|you'll|government|govt|customers?|clients?|competitors?|competition|industry|regulators?|ministry|nhai|railways|vendors?|suppliers?|developers?|"
-    r"discoms?|state|tenders?|bids?|regulations?|guidelines?|polic(?:y|ies)|npci|rbi|sebi|trai|globally|worldwide|regime|officers|dfc|freight corridor|industry's|country|nation(?:al)?|installed capacity)\b"
+    r"discoms?|state|tenders?|bids?|regulations?|guidelines?|polic(?:y|ies)|npci|rbi|sebi|trai|globally|worldwide|regime|framework|officers|dfc|freight corridor|industry's|country|nation(?:al)?|installed capacity)\b"
 )
 _TRIAL = _rx(r"\b(?:trials?|pilot|mechanical(?:ly)?|ramp(?:ed|ing)?[- ]?up|stabili[sz]\w+|clinical|stud(?:y|ies)|audit|validation|qualification|testing|commissioning activit\w+|quarter[- ]on[- ]quarter)\b")
 _AFTER = _rx(r"\b(?:once|after|when|until|till|since|post|following|as soon as|before|nearing)\b[^,;]{0,60}$|\bwith (?:the )?$|\b(?:years?|months?|quarters?) of $")
@@ -308,7 +307,7 @@ _ADV = r"(?:(?:now|also|already|successfully|recently|just|since|fully|finally|g
 _DID = {
     COMMISSION: r"commissioned|completed\s+(?:[\w-]+\s+){0,5}?commissioning|(?:started|commenced|begun|began)\s+(?:its\s+|the\s+|our\s+|full\s+|full-scale\s+)?(?:commercial\s+)?(?:production|operations?|manufacturing|supplies)|operationali[sz]ed|gone live|went live|come on[- ]?stream|came on[- ]?stream|inaugurated",
     COMPLETE: r"completed?",
-    DEBT: r"(?:become|became|turned|achieved|are|is|remain)\s+(?:a\s+|now\s+)?(?:net\s+)?(?:long[- ]term\s+)?(?:debt[- ]free|zero[- ]debt|net cash)",
+    DEBT: r"(?:(?:have|has|had|'ve)\s+(?:\w+\s+)?become|became|turned|achieved|are|is|remain)\s+(?:a\s+|now\s+)?(?:net\s+)?(?:long[- ]term\s+)?(?:debt[- ]free|zero[- ]debt|net cash)",
 }  # fmt: skip
 DONE = {
     k: _rx(
@@ -323,15 +322,9 @@ _NOT_DONE = _rx(
     r"\d+(?:\.\d+)?\s*(?:%|percent|per cent)|physical progress|foundation|civil|engineering|design|stud(?:y|ies)|clinical|due diligence|board|approval|"
     r"customers?|competitors?|industry|government|they|he|she)\b|n't\b|\?"
 )
-_LATE = _rx(
-    r"\b(?:delay(?:ed|s)?|postponed|pushed (?:out|back|to|by)|deferred|slipp(?:ed|age)|behind schedule|spill(?:ed|ing|s)?[- ]?over|spilled|taking (?:\w+ )?longer|taken (?:\w+ )?longer|rescheduled|(?:revised|new) (?:timeline|date|completion|schedule))\b"
-)
-_NOT_LATE = _rx(r"\b(?:no|not|without|avoid|any|if|despite|never|minimi[sz]e|should|might|may|could|would|monsoon|customers?|clients?|payments?|receivables?|orders?|dispatch\w*|tariff)\b|n't\b|\?")
-_MILESTONE = _rx(rf"\b(?:{_ACTS[COMMISSION]}|{_ACTS[COMPLETE]}|launch(?:ed|ing)?|{_ASSET}|{_DEAL})\b")
-
 
 def read_events(sents: list, said: date, common: frozenset[str] | None = None) -> list[Event]:
-    """Sentences that say a milestone was reached, or is late."""
+    """Sentences that say a milestone was reached."""
     common = common_words(s.text for s in sents) if common is None else common
     out: list[Event] = []
     for sent in sents:
@@ -349,26 +342,37 @@ def _whole_clause(s: str, m: re.Match[str]) -> tuple[int, int]:
     return a, b
 
 
+_STARTED = _rx(r"\b(?:commission\w*|commercial (?:operations?|production)|cod|inaugurat\w+|operational)\b")
+
+
+def _when_done(s: str, said: date, a: int, b: int) -> W.When | None:
+    """The one date given for what was done, in its clause or in a later one that also speaks of the start. "This
+    quarter" on a call is the quarter reported or the one in hand, so a date not wholly before the call is none."""
+    found = W.find(s, said)
+    dates = [w for w in found if a <= w.start < b]
+    if not dates and len(found) == 1 and _STARTED.search(s[slice(*clause(s, found[0].start, found[0].end))]):
+        dates = found
+    if len(dates) != 1:
+        return None
+    w = dates[0]
+    if w.first >= said and not re.search(r"\d\d|(?i:fy|year|this|current)", w.label):  # "in Q1", "in September": the last one
+        w = replace(w, first=W.month_end(w.first.year - 1, w.first.month).replace(day=1), last=W.month_end(w.last.year - 1, w.last.month))
+    return w if w.first < said else None
+
+
 def _event(s: str, sent, said: date, common: frozenset[str]) -> list[Event]:
     for topic, rx in DONE.items():
         for m in rx.finditer(s):
             a, b = _whole_clause(s, m)
             if _topic(s[a:b], topic) is None or _NOT_DONE.search(s[a : m.end()]) or _TRIAL.search(s[a:b]):
                 continue
-            if _FUTURE_AFTER.search(s[m.end() : b]):
+            if _FUTURE_AFTER.search(s[m.end() : b]) or _UNREAL.search(s[: m.start()]) or _TO_COME.search(s[m.end() :]) or _FIRST_PART.search(s):
                 continue
             thing = replace(thing_of(s[a:b], common), core=_core(s, a, b, m, common))
             if not (thing.names or thing.amounts or thing.nouns) and topic != DEBT:
                 continue
-            dates = [w for w in W.find(s, said) if a <= w.start < b]
-            one = dates[0] if len(dates) == 1 else None
+            one = _when_done(s, said, a, b)
             return [Event(topic, "done", s, sent.page, sent.speaker, thing, one and one.first, one and one.last)]
-    if (m := _LATE.search(s)) is not None:
-        a, b = clause(s, m.start(), m.end())
-        if not _NOT_LATE.search(s[a:b]) and _MILESTONE.search(s[a:b]):
-            thing = replace(thing_of(s[a:b], common), core=_core(s, a, b, m, common))
-            if thing.names or thing.amounts:
-                return [Event("", "late", s, sent.page, sent.speaker, thing)]
     return []
 
 
@@ -383,6 +387,10 @@ def _core(s: str, a: int, b: int, m: re.Match[str], common: frozenset[str]) -> t
     return t.core
 
 
+_UNREAL = _rx(r"\b(?:once|when|whenever|if|until|till|unless|as soon as|assuming|by the time)\b")
+_TO_COME = _rx(r"^[^.;]{0,25}\bwhich (?:is|are|will)\s+(?:be|expected|likely|scheduled|planned|slated)\b")
+_FIRST_PART = _rx(r"\bfirst \d")
+"""A condition anywhere before the verb, a date still to come right after it, or only the first so many units."""
 _FUTURE_AFTER = _rx(r"^\W*(?:(?:its|the|our|a|an)\s+)?(?:first|full|one|two|\d+)\s+(?:\w+\s+){0,2}(?:quarter|year|month)|\b(?:nearly|almost|partial\w*|substantially|will|expected|scheduled|remaining|balance|rest|under (?:construction|progress))\b")
 
 
@@ -401,12 +409,10 @@ def vocabulary(sents: list) -> dict[str, int]:
 
 
 # ── following one promise through later filings ─────────────────────────────────────────────────────────────
-DELIVERED, LATE, UNTIMED, DELAYED, NOT_DUE = "delivered", "delivered late", "delivered, date not stated", "delayed", "not due"
+DELIVERED, LATE, UNTIMED, DELAYED, NOT_DUE = "delivered", "delivered late", "delivered, timing unclear", "delayed", "not due"
 SILENT, MENTIONED, NO_CALL, UNCLEAR = "no later mention", "mentioned, result not stated", "no later filing read", "not checkable"
 RARE, KNOWN = 0.015, 0.08
 """Share of management's sentences above which a word does not single a project out: ordinary words, and names."""
-SLACK = 31
-"""Days a new date must lie beyond the old one before it counts as a delay."""
 SOON = 125
 """Days after the due date within which the first call held after it still counts as on time."""
 ENOUGH = 30
@@ -539,17 +545,18 @@ def _again(old: Promise, new: Promise, rarity: Rarity) -> bool:
 def _reports(p: Promise, e: Event, rarity: Rarity) -> bool:
     if p.topic == DEBT:
         return e.topic == DEBT and _same_debt(p.thing, e.thing)
-    if e.kind == "late" and not (set(p.thing.names) & set(e.thing.names) or set(p.thing.nouns) & set(e.thing.nouns)):
-        return False
     if e.kind == "done" and e.topic not in _PROVES[p.topic]:
         return False
+    told = {_stem(w) for w in _WORD.findall(e.text)}
+    if any(w in told and w not in (*e.thing.names, *e.thing.nouns) for w in rarity.names(p.thing)):
+        return False  # its name stands in another part of the sentence: "commissioned one, while work at Svaksha goes on"
     return same_thing(p.thing, e.thing, rarity)
 
 
 _HEADLINE = _rx(
-    r"\b(?:commissioning|commissions|commissioned|(?:commencement|start) of (?:\w+ ){0,2}(?:production|operations?)|(?:commences|commenced|starts|started) (?:\w+ ){0,2}(?:production|operations?)|inaugurat\w+)\b"
+    r"\b(?:commissioning|commissions|commissioned|(?:commencement|start) of (?:\w+ ){0,2}(?:production|operations?)|(?:commences|commenced|starts|started|achieves|achieved|declaration of|declares) (?:\w+ ){0,2}(?:production|operations?|cod)|inaugurat\w+)\b"
 )
-_NOT_NEWS = _rx(r"\b(?:propos\w+|expected|will|to be|delay\w*|update|shut ?down|cessation|clarification|newspaper|trial|postpone\w*|partial\w*|agreement|approv\w+|to commence|to commission|to launch|qip|issue|offer|bidding)\b")
+_NOT_NEWS = _rx(r"\b(?:propos\w+|expected|will|to be|delay\w*|update|shut ?down|cessation|clarification|newspaper|trial|postpone\w*|partial\w*|out of|agreement|approv\w+|to commence|to commission|to launch|qip|issue|offer|bidding)\b")
 
 
 def headline(title: str, day: date) -> Event | None:
@@ -584,17 +591,14 @@ def follow(sources: Iterable[Source], as_of: date) -> list[Trail]:
                 continue
             old.unsure |= t.unsure
             old.revised.append((src, t.promise))
-            if not old.unsure and (t.promise.first - old.promise.last).days > SLACK:
+            if not old.unsure and t.promise.first > old.promise.last:
                 old.status, old.proof = DELAYED, (src, t.promise)
         for e in src.events:
             for t in trails:
                 if t.source.said >= src.said or t.unsure or t.status in _DONE or not _reports(t.promise, e, rarity):
                     continue
-                if e.kind == "late":
-                    if t.status != DELAYED:
-                        t.status, t.proof = DELAYED, (src, e)
-                elif e.last is None or (e.last >= t.source.said and (e.first is None or e.first <= src.said)):
-                    late = t.status == DELAYED or (e.first is not None and (e.first - t.promise.last).days > SLACK)
+                if e.last is None or (e.last >= t.source.said and (e.first is None or e.first <= src.said)):
+                    late = t.status == DELAYED or (e.first is not None and e.first > t.promise.last)
                     heard = any(t.promise.last < x.said < src.said and x.n >= ENOUGH for x in sources)
                     dated = (e.first is not None and e.last <= t.promise.last) or (not heard and (src.said - t.promise.last).days <= SOON)
                     t.status, t.proof = (LATE if late else DELIVERED if dated else UNTIMED), (src, e)

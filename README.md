@@ -1,13 +1,15 @@
 # Scraper-RA-X-Agent — Investment Ideation System
 
-Private, personal-use system that ranks **Indian equities** by expected future return and turns the ranking into
-**stock ideas** (1-year and tactical 1–3-month horizons) and **Black-Litterman model portfolios** (including small-capital
+Personal-use system that ranks **Indian equities** by expected future return, researches every company behind the
+ranking, and writes a **weekly recommendation pack** (1-year and 3-month horizons) and **Black-Litterman model portfolios** (including small-capital
 tiers of ₹10L / ₹1L / ₹10k and a single-stock pick for ₹1k / ₹5k / ₹10k).
 
-> **Current state (2026-11-06): the data foundation, the feature pipeline for fundamentals, the text extractor and the
-> evaluation stack are built and merged. No model has been trained yet, so the system does not output stock
-> recommendations today.** The first thing it will produce is a research report (model results, ranking tables,
-> consensus across models); the ideas engine and portfolios come after that. See [Status](#2-status-and-roadmap).
+> **Current state (2026-12-30).** Everything runs end to end on the local data: weekly pack, a research page for every listed
+> company, market and risk pages, a track record, a chat, and a local API that the viewer reads.
+> **The ranking itself is weak and unproven.** 0 of 103 tested models passed the promotion test, so a simple equal-weight composite
+> ships. Its yearly rank correlation with later returns is 0.029 (5 test dates, standard error 0.017) over one year and 0.100
+> (138 overlapping dates, standard error 0.023) over three months. In a 2020–2025 replay the model portfolio did not beat random portfolios
+> of the same size. Use the lists as a starting order and the research pages for the case.
 
 > Personal research tool, not investment advice. Model rankings are probabilistic. Backtests carry residual biases
 > (restated financials, current sector labels, partial survivorship) that every report must disclose in a mandatory
@@ -27,7 +29,7 @@ tiers of ₹10L / ₹1L / ₹10k and a single-stock pick for ₹1k / ₹5k / ₹
 8. [Models: the pre-registered bake-off](#8-models-the-pre-registered-bake-off)
 9. [From score to recommendation: the ranking mechanism](#9-from-score-to-recommendation-the-ranking-mechanism)
 10. [Validation protocol and the sealed holdout](#10-validation-protocol-and-the-sealed-holdout)
-11. [Portfolios, capital tiers and the single-stock pick (planned)](#11-portfolios-capital-tiers-and-the-single-stock-pick-planned)
+11. [The weekly pack, research pages, chat and portfolios](#11-the-weekly-pack-research-pages-chat-and-portfolios)
 12. [Setup](#12-setup)
 13. [Command reference](#13-command-reference)
 14. [Repository layout](#14-repository-layout)
@@ -48,8 +50,8 @@ tiers of ₹10L / ₹1L / ₹10k and a single-stock pick for ₹1k / ₹5k / ₹
 | **Scraper** (`j-s-l-7/Scraper`, local checkout `~/Scraper - Screener.in`) | The local equity lake: PostgreSQL 15 at `localhost:5433/equity_lake`, schemas `equity` and `macro`. **Read-only** to this system. Daily NSE bhav copies, Screener fundamentals, shareholding, corporate actions, earnings events, concall transcripts and presentations, macro series. |
 | **Quant Equity System Dossier v2** (`Quant_Equity_System_Dossier_v2.md`, outside this repo) | The methodology: Phase I linear factor models, Phase II non-linear ensembles (random forest etc.), Phase III Bayesian (Black-Litterman) portfolio construction, Phase IV live management, backtesting and "platinum standard" upgrades. |
 | **Owner's original quant work** (7 PDFs and a 27-page handwritten notebook) | Source of the dossier. Digested in plan document 06 (the past-quant-work digest) under `docs/plan/`; the Phase I specs and the 90/10 reading come from here. |
-| **Rebirth Assistant** (`j-s-l-7/rebirth-assistant`) | The chat-copilot pattern for the planned chat phase: the LLM never produces a number, tools supply every number. |
-| **X-Agent** (`j-s-l-7/x-agent`) | Live sentiment overlay. Never trained on, never backtested. A planned expert-signal module (Gautam Baid's X calls as a hard filter/boost; Aravind as regime narrative tags only) lives in `docs/plan/04_EXPERT_SIGNALS.md`. |
+| **Rebirth Assistant** (`j-s-l-7/rebirth-assistant`) | The chat-copilot pattern for the chat: the LLM never produces a number, tools supply every number. |
+| **X-Agent** (`j-s-l-7/x-agent`) | Live sentiment overlay. Never trained on, never backtested. An expert-signal module (Gautam Baid's X calls as a hard filter/boost; Aravind as regime narrative tags only) lives in `docs/plan/04_EXPERT_SIGNALS.md`. |
 
 Outputs go to a new **`ideation` schema** in the same Postgres database, written by a dedicated role `ideation_rw`
 (`SELECT`-only on `equity`/`macro`, `BYPASSRLS` because 57 lake tables have row-level security with no policies).
@@ -69,33 +71,17 @@ Large artifacts (snapshots, feature tables, label parquets, logs) live in `IDEAT
 | **E1 evaluation stack and model zoo** (synthetic data only) | CV splitters (annual/monthly walk-forward, CPCV, CSCV); metrics, inference, DSR, PBO, bootstrap, permutation null; every learner in the zoo with fixed hyperparameters; Phase-I linear family; ranking-mechanism functions (R1–R7); trials registry that refuses unregistered configs | 388 tests; DSR reproduces the published worked example (0.9004); bit-identical scores across runs for all 14 scorers |
 | **P2 fundamental features** | 32 fundamental feature columns, a feature registry, the feature-completeness filter wired into the universe | 33 anchors × ~1,400 names built in ~86 s; hand-derived golden values for 5 companies match to 1e-9; bit-identical features under future-data poisoning |
 | **PT1 text extraction** | Rule-based extraction from 22,335 concall transcripts and 31,614 presentations: tone, uncertainty, guidance language, numeric guidance, Q&A split, filing dates | Cold run 272 s, warm 12.8 s; filing date parsed for 99.5% of BSE transcripts |
+| **P3, PT2, PT3** | Technical, ownership, regime, rotation and event features; call text and annual-report features | Text and annual reports added no measurable value |
+| **MS1, MS2, MS3, accuracy lab** | 103 pre-registered trials, research report, sealed holdout never opened | None promoted; the composite baseline ships |
+| **P6 ideas, expert signals** | Live scores, 25 buy and 15 avoid names per horizon, conviction, reasons, stops | see [`docs/STATUS.md`](docs/STATUS.md) |
+| **P7 portfolios** | Black-Litterman books at Rs 10,000 / 1 lakh / 10 lakh, whole shares, retail costs, single-stock pick, replay backtests | The ranking added +0.3 points a year [-8.0, +10.0] over the liquid pool |
+| **P8 research engine** | A page per company (accounts, valuation, competitors, price, owners, filings), market and risk pages, filings search, chat | Chat exam 44 of 44 without the language model |
+| **P9 weekly run, ledger, API** | `ideation weekly`, append-only track record, daily check, alerts, custom index, tax and market hours, local API | Pack from stored scores in about 2 minutes |
 
-Latest test counts on `main`: **510 offline tests** and **86 lake tests** (against the live database), ruff clean, secret
-scan clean. Per-phase commands, runtimes, deviations and risks are in [`docs/STATUS.md`](docs/STATUS.md).
+### 2.2 What is next
 
-### 2.2 What is next (binding order, "results first")
-
-```
-now  →  P3 technical/ownership/regime/RRG/event features
-        PT2 text point-in-time features (needs PT1 + P1)
-     →  MS1 1Y model bake-off (50 pre-registered trials, CPCV)
-        MS2 tactical bake-off (25 pre-registered trials)
-     →  MS3 research report (consensus across models, benchmarks, theme lens, RANKING_MECHANISM tables)
-     →  ONE-TIME holdout unseal after the champions are frozen, reported separately
-     →  P6 ideas engine → P7 Black-Litterman + capital tiers + single-stock pick
-        → expert-signal module, P8 chat → P9 API / daily scheduling
-```
-
-Nothing after the research report starts until the report is merged. **Stock recommendations first appear at P6.**
-A model that fails the promotion gates is an allowed outcome: the equal-weight composite baseline ships and the report
-says so.
-
-### 2.3 Open owner decision
-
-The fixed LightGBM and XGBoost hyperparameters (plan 05 §3.2) attenuate a weak planted signal on synthetic data
-(LightGBM recovers 0.041 of a planted Spearman 0.10, below the 0.06 test floor; XGBoost 0.061 only at the registered
-seed). Ridge, sign-constrained ridge and random forest pass. Options: keep them as pre-registered and report the
-handicap, or make one documented, synthetic-data-only change before the trial list is frozen.
+- Run the weekly pack for several months. The track record is the first clean out-of-sample test of the lists.
+- Rebuild features and labels with demergers and same-day bonuses adjusted (section 20), then repeat the bake-off as new, counted trials.
 
 ---
 
@@ -325,19 +311,40 @@ turnover, and cross-model consensus (votes, unanimous / majority sets, Kendall's
 
 ---
 
-## 11. Portfolios, capital tiers and the single-stock pick (planned)
+## 11. The weekly pack, research pages, chat and portfolios
 
-Not built yet (phase P7). Decisions already fixed:
+**Weekly run.** `ideation weekly` refreshes the snapshot, texts, scores, lists and books, checks them (fresh and complete prices, scores of
+the same day, coverage, stable ranks), builds a page for every name involved, decides, records the calls and writes
+`~/Ideation-data/reports/<date>/weekly/pack.md`. A failed check stops it before anything is recorded. Calls:
 
-- **Black-Litterman** weights from the model's calibrated views; default profile *Balanced* (all four profiles available).
-- **Capital tiers:** model portfolios for **₹10,00,000 / ₹1,00,000 / ₹10,000** with cardinality scaled to capital
-  (≈ 3–6 names at ₹10k), integer-share allocation by mixed-integer programming, and a realistic retail cost model
-  (STT, exchange and SEBI charges, stamp duty, GST, DP charge ≈ ₹15.93 per scrip per sell day).
-- **Single-stock pick for ₹1,000 / ₹5,000 / ₹10,000:** among High/Medium-conviction liquid ideas affordable at one share
-  or more, ranked by `(μ − Rf)/σ` of the single asset, with the cost drag at tiny capital stated explicitly and a mandatory
-  concentration warning plus a backtested outcome distribution (median, P10, P90, probability of loss).
-- Financials (banks/NBFCs/insurers) are scored but conviction-capped at Medium. Sector caps are off, with a warning
-  above 35% in one sector.
+| Call | Meaning |
+|---|---|
+| NEW | on the buy list, liquid, and the evidence on the company is not cautious |
+| WATCH | on the buy list, but something holds it back; the reason is given |
+| HOLD | issued earlier, no exit rule has fired |
+| EXIT | closed below its stop, left the top 30%, promoters sold, illiquid, or the period ended |
+| AVOID | bottom of the ranking; not a suggestion to sell short |
+
+The evidence checklist can only hold a name back. It never promotes one, because it is not a tested signal.
+
+**Research pages.** Verdict, growth, quality, balance sheet, filings (verbatim quotes with the page), valuation (multiples, history, what
+the price assumes, scenarios), competitors, industry, price action, liquidity, owners, events, governance, and what is missing.
+
+**No sentence contains a typed number.** Text names a stored fact and the program inserts its value. This holds for the language model
+too: a sentence with a typed figure, an unknown fact or a promise is dropped.
+
+**Chat and API.** `ideation serve` listens on `127.0.0.1:8100` only. The viewer (the dissertation repository, India tab) reads it. Main
+endpoints: `POST /api/query`, `POST /api/chat/stream` (one JSON event a line; `{"query": "...", "analysis_mode": "deep_research"}`, or
+`business`, `summary`), `/api/pack`, `/api/company/{symbol}`, `/api/market`, `/api/risk`, `/api/screen`, `/api/docs-search`,
+`/api/index`, `/api/alerts`, `/api/record`, `POST /api/tax/calculate`, `/api/market/status`, `POST /api/feedback`, `/health`,
+`/health/ready`, `/metrics`, `/docs`. It works without a language model; with a key in `.env` it also writes prose, within cost caps
+($5 a run, $20 a month, of which chat $6).
+
+**Portfolios.** Black-Litterman weights for Rs 10,00,000, Rs 1,00,000 and Rs 10,000 in whole shares with retail costs, and a single-stock
+pick for Rs 1,000 to 10,000 with its replayed outcomes. Weights rest on the same weak ranking.
+
+**Left out on purpose:** anti-detection scraping, paid market-data APIs, global tickers in the ranking, public hosting, news sentiment as
+a signal (no reliable feed), order placement.
 
 ---
 
@@ -383,7 +390,15 @@ Run everything with `uv run ideation <command>`. Only the checkout on `main` app
 **Rebuild order** after a new snapshot or a feature change: `snapshot` → `features build` → `universe build --force` →
 `labels build --force`. Features must precede the universe because the feature-completeness filter reads them.
 
-Not yet available: `train`, `backtest`, `holdout unseal`, `ideas`, `portfolio`, `pick`, `chat`, `serve`, `daily`.
+| `weekly [--draft] [--skip-data] [--llm]` | The weekly pack; `--draft` records nothing, `--llm` adds written notes on new names (costs money) | ~2 min on stored scores; longer with the data refresh |
+| `daily` | Alerts, crossed stops and announcements on the newest closes | seconds |
+| `ask "question" [--mode …]` | The chat in the terminal | seconds |
+| `serve` | The local API on port 8100 | keeps running |
+| `predict`, `ideas`, `portfolio --capital N`, `pick --capital N` | Scores, lists, books, single pick | 1 s to 5 min |
+| `backtest --kind portfolio` or `--kind pick` | Replays of the book and the pick, June 2020 to June 2025 | 4 min; 1 min |
+| `risk`, `market`, `index "TCS,INFY"`, `docs`, `alerts`, `tax`, `market-status`, `ledger` | Book risk, market page, custom index, filings search, alerts, tax, exchange hours, track record | seconds |
+
+`python evals/run_evals.py` runs the chat's exam. Schedules: [`scripts/launchd/README.md`](scripts/launchd/README.md).
 
 ---
 
@@ -403,12 +418,17 @@ ideation/
   models/      zoo, phase1, select_vif
   rank/        transform, percentile, buckets, calibrate, conformal, conviction
   trials/      registry, cli
+  predict/, ideas/, portfolio/, tactical/, regime/, outcomes/, experts/, bakeoff/, lab/, report/
+  agents/      research pages: facts, sections, price corrections, names, view
+  market/, risk/, claims/, retrieval/, llm/, tools/, ledger/
+  chat/        guard, screens, memo, writer checks, engine;   api/  local API;   weekly/  weekly and daily runs
   db/          writer (guarded writes), migrate, bootstrap, identity
 config/        default.yaml, features_fundamental.yaml, trials_1y.yaml, trials_tactical.yaml
 sql/bootstrap  000_role.sql (one-time, superuser)
 sql/ideation   001–003, 010–012 migrations (numbers 004–009 reserved for P1, 013–014 for E1)
 tests/         unit/, leakage/, lake/
-scripts/       secret_scan.py
+evals/         golden_set.jsonl, run_evals.py
+scripts/       secret_scan.py, launchd/ (schedule templates)
 .githooks/     pre-push (secret scan + offline tests)
 docs/plan/     00–06 binding design documents;   docs/STATUS.md   build log
 ```
@@ -424,7 +444,8 @@ Schema `ideation` (all owned by `ideation_rw`):
 | Infrastructure | `schema_migration`, `run`, `run_manifest`, `snapshot`, `experiment_trial` |
 | PIT foundation | `calendar`, `security_map`, `universe_member`, `universe_coverage`, `label`, `holdout_unseal` |
 | Modelling | `feature_set`, `model`, `wf_result`, `prediction`, `oos_prediction`, `rank_calibration`, `outcome` |
-| Later phases (created, empty) | `regime_snapshot`, `sector_rotation`, `idea`, `portfolio`, `portfolio_weight`, `backtest`, `backtest_period`, `chat_session`, `chat_message` |
+| Live output | `regime_snapshot`, `sector_rotation`, `idea`, `portfolio`, `portfolio_weight`, `backtest`, `backtest_period`, `recommendation`, `recommendation_mark` (append-only track record), `alert`, `feedback` |
+| Created, unused | `chat_session`, `chat_message` |
 
 Migration ranges per phase: P1 003–009, E1 010–014, P2 015–019, PT 020–024, P3 025–029, model sprint 030–039, ideas
 040–044, portfolio 045–049, chat 050–054, API/daily 055–059. An applied migration file is never edited; the migrator
@@ -500,6 +521,8 @@ These are disclosed in every report's Data & Bias block.
 
 - **Restated financials.** Screener data are restated; point-in-time availability is modelled by statutory deadlines, not
   original filing vintages.
+- **Demergers and some bonuses are not adjusted in features and labels** (57 demergers such as Vedanta and Siemens, one same-day bonus and split at Bosch). Research
+  pages correct them from NSE notices; the ranking for those names is flagged as unreliable. A rebuild is needed to fix the model's inputs.
 - **Current sector labels.** Industry/sector classifications are today's, applied historically.
 - **Partial survivorship.** The lake is richer than most (delisted, BZ-series and corporate-exit names are included and
   tested), but not all history is recoverable; text coverage is survivors-only.
@@ -509,7 +532,7 @@ These are disclosed in every report's Data & Bias block.
   infeasible; counted 1Y test years are only 2020–2024.
 - **Date granularity:** document dates are month-level, so a concall becomes usable from the start of the following
   month at best.
-- **Weak-signal handicap** of the fixed boosted-tree settings (section 2.3).
+- **Weak-signal handicap** of the fixed boosted-tree settings: LightGBM recovers 0.041 of a planted rank correlation of 0.10.
 - **Holdout disclosure:** during Phase 1, before the sealed loader existed, scratch scripts printed some June-2025 1Y
   label statistics (universe median, exit counts, one cross-check share). Nothing was fitted or selected on them.
 - **Sealed labels exist physically** in `ideation.label` and the labels parquet; the seal holds only if every consumer
@@ -528,7 +551,7 @@ Read in this order:
 3. Plan document 06 in [`docs/plan/`](docs/plan/) (past-quant-work digest): the owner's original modelling.
 4. [`docs/plan/01_ARCHITECTURE_PLAN.md`](docs/plan/01_ARCHITECTURE_PLAN.md): architecture, features, ideas, portfolio, chat.
 5. [`docs/plan/02_VALIDATION_PLAN.md`](docs/plan/02_VALIDATION_PLAN.md): leakage and validation (the PIT contract, tests T-01…T-26).
-6. [`docs/plan/04_EXPERT_SIGNALS.md`](docs/plan/04_EXPERT_SIGNALS.md): planned live-only expert-signal filter.
+6. [`docs/plan/04_EXPERT_SIGNALS.md`](docs/plan/04_EXPERT_SIGNALS.md): live-only expert-signal filter.
 7. [`docs/plan/00_CONTEXT_BRIEF.md`](docs/plan/00_CONTEXT_BRIEF.md): original context brief.
 8. [`docs/STATUS.md`](docs/STATUS.md): per-phase build log with commands, runtimes, measured numbers, deviations, risks.
 9. [`CLAUDE.md`](CLAUDE.md): rules for agents working in this repo.

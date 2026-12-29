@@ -13,6 +13,9 @@
 | Outcomes (05 §5, moved to MS1-text) | done on branch `phase-outcomes`, not merged | see "Outcomes" below |
 | PT3 annual-report text + multi-call trends | done on branch `phase-pt3-annual-reports`, not merged (challenger result: no evidence of value) | see "PT3" below |
 | PT3 review fixes | done on branch `fix-pt3-review`, not merged (null PT3 result holds) | see "PT3 review fixes" below |
+| P7 portfolios, pick, replay backtests | done on `phase-8-research-engine` | see "P7-P9" below |
+| P8 research engine, chat | done on `phase-8-research-engine` | see "P7-P9" below |
+| P9 weekly run, ledger, API, daily | done on `phase-8-research-engine` | see "P7-P9" below |
 
 ## Phase 0
 
@@ -2185,3 +2188,26 @@ June design legacy. R1 on the whole universe at each anchor; breakouts raw.
 the legacy `bakeoff` result caches are keyed by config hash only (stale-fit hazard, reported by the PT3 fix agent) and were not reused here.
 ### Acceptance
 `ruff check .` clean; `pytest -p no:xdist -m "not lake"` 724 passed, 1 xfailed, 1 xpassed (297 s); `-m lake` 133 passed (807 s); `scripts/secret_scan.py --all` clean.
+
+
+## P7-P9: backtests, research engine, weekly run (branch `phase-8-research-engine`, worktree `../wt-p8`)
+
+Dates 2026-12-29/30. Snapshot `20261224-49890956` (live), `20261105-e33e7986` (research). Migrations 070 (ledger) and 071 (feedback, alert) applied. No training, no new trial, no label or
+universe rebuild, holdout untouched. Nothing written outside schema `ideation` and `IDEATION_DATA_DIR`.
+
+### Built
+- `ideation/agents/`: facts with source and date, 15 sections per company, NSE-notice price corrections (`actions.py`, research layer only), names, text view. `market/`, `risk/`, `claims/`, `retrieval/` (FTS5 + model2vec, RRF), `llm/` (caps, cache, usage log).
+- `ideation/chat/`: rule router, guard, multi-condition screens, memo, checked prose. `evals/`: 44 cases.
+- `ideation/weekly/`: gates, policy (evidence can only hold a name back), pack, daily check. `ideation/ledger/`: append-only. `ideation/api/`: 127.0.0.1:8100, host check, rate limits.
+- `ideation backtest --kind portfolio|pick` (runs 480 and 483): replay over the counted June anchors 2020-2024.
+
+### Measured
+- Portfolio replay, 60 months, 5 yearly selections: Rs 10 lakh balanced book 33.2% a year [15.7, 53.1], Sharpe 1.36; minus the no-view book +0.8 points [-0.4, 2.0]; 40th percentile of random books on return, 81st on Sharpe.
+  Ranked shortlist minus the liquid pool: +0.3 points [-8.0, 10.0]. **The ranking adds nothing detectable.**
+- Single pick, top 10 per anchor: median 30-32% against 21-24% for random eligible names, inside the 5-95% range of random sets; losses beyond 20% were more frequent (16-22% against 13-15%).
+- Weekly draft on stored scores: 108 decisions, 104 company pages, 137 s. Chat exam without a language model: first run 40/44 (four real bugs, fixed), then 44/44 in 19 s. The cases were written with the code, so this guards against regressions; it is not an independent score.
+
+### Known problems
+- 57 demergers and the same-day Bosch bonus are unadjusted in the model's own prices, hence in features and labels. Fixed for research pages only.
+- The live `portfolio` command applies its 60% turnover cap to the first solve only; replayed books needed 63-95% without it.
+- Two older lake tests were tied to "today" and to the newest snapshot; now date-aware and pinned to the trial snapshot.

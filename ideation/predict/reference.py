@@ -33,7 +33,7 @@ def research_snapshot(conn: Any, family: str = SHIPPED_1Y[0], trial: str = SHIPP
 
 
 def research_outputs(conn: Any, data_dir: Path) -> tuple[str, Path]:
-    """(snapshot id, outputs directory) of the frozen research, checked for completeness."""
+    """(snapshot id, outputs directory) of the frozen research. Raises when a required file is missing."""
     snap = research_snapshot(conn)
     out = Path(data_dir) / "outputs" / snap
     missing = [f for f in REQUIRED if not (out / f).is_file()]

@@ -58,6 +58,7 @@ BANS: Final[tuple[Ban, ...]] = (
     _ident("is_active", "today's listing status (survivorship)"),
     _ident("price_history", "screener prices exist only from 2025-11"),
     _ident("news_article", "live-only"),
+    _ident("document_link", "link index with announcement headlines, collected from 2026-11 only (P8 agents)"),
     _ident("fpi_flow_daily", "live-only: 25 rows"),
     _ident("eps_estimate", "analyst expectation: live-only"),
     _ident("surprise_pct", "derived from analyst estimates: live-only"),

@@ -34,6 +34,7 @@ BANNED_SQL = {
     "is_active": "select company_id from equity.company where is_active",
     "price_history": "select * from equity.price_history",
     "news_article": "select * from equity.news_article",
+    "document_link": "select title from equity.document_link where doc_type = 'announcement'",
     "fpi_flow_daily": "select * from macro.fpi_flow_daily",
     "eps_estimate": "select eps_estimate from equity.earnings_event",
     "surprise_pct": "select surprise_pct from equity.earnings_event",
@@ -101,12 +102,19 @@ def test_allowed_sources_pass(sql: str) -> None:
 def test_every_named_query_is_backtest_safe_or_live_tooling() -> None:
     """Named queries in lake/queries.py must not touch banned sources; any future live-only one must be listed.
     A query with ``snapshot_exempt`` is snapshot-only (05 O5) and must still be refused in backtest mode."""
-    live_only: set[str] = set()
+    # P8 research agents describe a company as it is today; nothing that trains or backtests may use these.
+    live_only = {"agent_announcements", "agent_gaps", "agent_news", "agent_snapshots", "agent_valuation", "agent_vendor"}
     snapshot_only = {"earnings_vendor_full"}
+    named = {v.name for v in vars(Q).values() if isinstance(v, NamedQuery)}
+    assert live_only <= named
     for value in vars(Q).values():
-        if not isinstance(value, NamedQuery) or value.name in live_only:
+        if not isinstance(value, NamedQuery):
             continue
-        if value.name in snapshot_only:
+        if value.name in live_only:
+            for mode in (LakeMode.BACKTEST, LakeMode.SNAPSHOT):
+                with pytest.raises(BannedSourceError):
+                    check_query(value, None, mode)
+        elif value.name in snapshot_only:
             with pytest.raises(BannedSourceError):
                 check_query(value, None, LakeMode.BACKTEST)
             check_query(value, None, LakeMode.SNAPSHOT)

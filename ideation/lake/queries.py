@@ -442,3 +442,243 @@ ANNUAL_CATALOG = NamedQuery(
         "text_path": _S,
     },
 )
+
+# ── per-ticker research agents (P8; live-only consumers, ideation/agents) ──────────────────────────────────────
+# Every query takes an id or symbol array, so one statement serves a single company or a whole sweep batch.
+AGENT_DIRECTORY = NamedQuery(
+    "agent_directory",
+    "select company_id, nse_symbol, bse_code, isin, name, sector, industry_group, industry, sub_industry,"
+    " industry_code, website, about, key_points, pros, cons from equity.company where nse_symbol is not null",
+    sources=("equity.company",),
+    doc="Every company with its labels and profile text (2.6k rows; ~70 ms). Labels go through "
+    "classification.repair_classification before use.",
+)
+
+AGENT_SYMBOL_CHANGES = NamedQuery(
+    "agent_symbol_changes",
+    "select old_symbol, new_symbol, effective_date from equity.nse_symbol_change order by effective_date",
+    sources=("equity.nse_symbol_change",),
+    doc="Old ticker -> new ticker, so a question about ZOMATO finds ETERNAL. ~1k rows.",
+)
+
+AGENT_NAME_CHANGES = NamedQuery(
+    "agent_name_changes",
+    "select symbol, old_name, new_name, effective_date from equity.nse_name_change order by effective_date",
+    sources=("equity.nse_name_change",),
+    doc="Former company names by ticker, for name resolution.",
+)
+
+AGENT_SNAPSHOTS = NamedQuery(
+    "agent_snapshots",
+    "select distinct on (company_id) company_id, as_of, market_cap_cr::float8, price::float8, high_52w::float8,"
+    " low_52w::float8, pe::float8, book_value::float8, dividend_yield_pct::float8, roce_pct::float8, roe_pct::float8"
+    " from equity.market_snapshot order by company_id, as_of desc",
+    sources=("equity.market_snapshot",),
+    doc="Latest screener snapshot of every company (peer groups need them all). ~50 ms.",
+)
+
+AGENT_QUOTES = NamedQuery(
+    "agent_quotes",
+    "select distinct on (symbol) symbol, date, close::float8, prev_close::float8, turnover_lacs::float8,"
+    " deliv_per::float8 from equity.nse_bhav_full where symbol = any(%(symbols)s) and series in ('EQ', 'BE', 'BZ')"
+    " and date >= %(since)s order by symbol, date desc",
+    sources=("equity.nse_bhav_full",),
+    doc="Last bhavcopy row per symbol. Index on (symbol, date).",
+)
+
+AGENT_FACTS = NamedQuery(
+    "agent_facts",
+    """
+    select f.company_id, f.basis, m.section, m.name, f.period_type, f.period_end, f.value::float8
+    from equity.financial_fact f join equity.metric m on m.metric_id = f.metric_id
+    where f.company_id = any(%(ids)s) and m.source = 'screener' and m.parent_metric_id is null
+      and m.name = any(%(names)s) and f.value is not null
+      and ((f.period_type = 'Q' and f.period_end >= %(q_since)s)
+           or (f.period_type = 'A' and f.period_end >= %(a_since)s))
+    """,
+    sources=("equity.financial_fact", "equity.metric"),
+    doc="Annual and quarterly statement lines, both bases. ~700 rows per company; ~30 ms for one.",
+)
+
+AGENT_VALUATION = NamedQuery(
+    "agent_valuation",
+    """
+    with h as (
+      select company_id, basis, obs_date, pe::float8 as pe, pbv::float8 as pb, ev_multiple::float8 as ev
+      from equity.valuation_history where company_id = any(%(ids)s) and obs_date >= %(since)s
+    ), last as (
+      select company_id, basis, max(obs_date) as obs_date,
+             (array_agg(pe order by obs_date desc) filter (where pe is not null))[1] as pe,
+             (array_agg(pb order by obs_date desc) filter (where pb is not null))[1] as pb,
+             (array_agg(ev order by obs_date desc) filter (where ev is not null))[1] as ev
+      from h group by company_id, basis
+    )
+    select l.company_id, l.basis, l.obs_date, min(h.obs_date) as first_date, l.pe, l.pb, l.ev,
+           percentile_cont(0.5) within group (order by h.pe) as pe_median, count(h.pe) as pe_n,
+           avg((h.pe <= l.pe)::int) filter (where h.pe is not null) as pe_pctile,
+           percentile_cont(0.5) within group (order by h.pb) as pb_median,
+           percentile_cont(0.5) within group (order by h.ev) as ev_median
+    from h join last l using (company_id, basis)
+    group by l.company_id, l.basis, l.obs_date, l.pe, l.pb, l.ev
+    """,
+    sources=("equity.valuation_history",),
+    doc="Current multiples against the company's own history since a date. Weekly rows; ~20 ms for one company.",
+)
+
+AGENT_SHAREHOLDING = NamedQuery(
+    "agent_shareholding",
+    "select company_id, category, period_end, value::float8 from equity.shareholding"
+    " where company_id = any(%(ids)s) and frequency = 'Q' and period_end >= %(since)s",
+    sources=("equity.shareholding",),
+    doc="Quarterly holding pattern by category.",
+)
+
+AGENT_ACTIONS = NamedQuery(
+    "agent_actions",
+    "select distinct on (company_id, action_type, ex_date) company_id, action_type, ex_date, value::float8, detail"
+    " from equity.corporate_action where company_id = any(%(ids)s) and ex_date >= %(since)s"
+    " order by company_id, action_type, ex_date desc, source",
+    sources=("equity.corporate_action",),
+    doc="Dividends, splits and bonuses since a date.",
+)
+
+AGENT_EVENTS = NamedQuery(
+    "agent_events",
+    "select company_id, event_date, eps_reported::float8 from equity.earnings_event"
+    " where company_id = any(%(ids)s) and event_date >= %(since)s order by event_date",
+    sources=("equity.earnings_event",),
+    doc="Result dates around today (past ones carry a reported EPS).",
+)
+
+AGENT_VENDOR = NamedQuery(
+    "agent_vendor",
+    "select distinct on (company_id) company_id, as_of, target_mean_price::float8, target_high_price::float8,"
+    " target_low_price::float8, recommendation_key, num_analyst_opinions, forward_pe::float8"
+    " from equity.yf_snapshot where company_id = any(%(ids)s) order by company_id, as_of desc",
+    sources=("equity.yf_snapshot",),
+    doc="Vendor analyst consensus: live, unvalidated context only.",
+)
+
+AGENT_ANNOUNCEMENTS = NamedQuery(
+    "agent_announcements",
+    "select company_id, title, period_label, url, source from equity.document_link"
+    " where doc_type = 'announcement' and company_id = any(%(ids)s) and period_label >= %(since)s"
+    " order by period_label desc",
+    sources=("equity.document_link",),
+    doc="Exchange announcement headlines; period_label is the ISO announcement date. 30k rows in all.",
+)
+
+AGENT_DOCUMENTS = NamedQuery(
+    "agent_documents",
+    "select company_id, doc_type, period_label, fiscal_year, doc_date, url, text_path, page_count, char_count,"
+    " pdf_sha256 from equity.document where status = 'ok' and text_path is not null and company_id = any(%(ids)s)",
+    sources=("equity.document",),
+    doc="Documents with extracted text on disk.",
+)
+
+AGENT_RATINGS = NamedQuery(
+    "agent_ratings",
+    "select company_id, agency, instrument, rating, outlook, action, date, url from equity.credit_rating"
+    " where company_id = any(%(ids)s) and rating is not null order by date desc nulls last",
+    sources=("equity.credit_rating",),
+    doc="Parsed credit-rating rationales (few companies so far).",
+)
+
+AGENT_DEALS = NamedQuery(
+    "agent_deals",
+    "select symbol, date, client, side, qty, price::float8, kind from equity.bulk_block_deal"
+    " where symbol = any(%(symbols)s) and date >= %(since)s order by date desc",
+    sources=("equity.bulk_block_deal",),
+    doc="Bulk and block deals since a date.",
+)
+
+AGENT_NEWS = NamedQuery(
+    "agent_news",
+    "select company_id, title, seendate, domain, url from equity.news_article"
+    " where company_id = any(%(ids)s) order by seendate desc",
+    sources=("equity.news_article",),
+    doc="News articles (12 rows in the whole lake on 2026-12-29: effectively no feed).",
+)
+
+AGENT_GAPS = NamedQuery(
+    "agent_gaps",
+    "select company_id, dataset, expected, present, explained, open from equity.completeness"
+    " where company_id = any(%(ids)s) and open > 0",
+    sources=("equity.completeness",),
+    doc="Datasets with items still missing, from the scraper's completeness ledger.",
+)
+
+AGENT_INDEX = NamedQuery(
+    "agent_index",
+    "select code, date, value::float8 from macro.series_daily where code = any(%(codes)s) and date >= %(since)s"
+    " order by code, date",
+    sources=("macro.series_daily",),
+    doc="Benchmark index closes since a date.",
+)
+
+# The model's own published output (schema ideation), read on the same read-only path.
+AGENT_PREDICT_RUN = NamedQuery(
+    "agent_predict_run",
+    "select run_id, as_of, snap_id, stats from ideation.run where kind = 'predict' and status = 'ok'"
+    " order by run_id desc limit 1",
+    sources=("ideation.run",),
+    doc="The latest finished predict run and its calibration.",
+)
+
+AGENT_PREDICTIONS = NamedQuery(
+    "agent_predictions",
+    "select company_id, horizon, rank_pct::float8, alpha::float8, lo::float8, hi::float8, ood, contrib"
+    " from ideation.prediction where run_id = %(run_id)s and company_id = any(%(ids)s)",
+    sources=("ideation.prediction",),
+    doc="Model rows for some companies in one predict run.",
+)
+
+AGENT_IDEAS = NamedQuery(
+    "agent_ideas",
+    "select company_id, symbol, horizon, side, rank, conviction, exp_ret_lo::float8, exp_ret_mid::float8,"
+    " exp_ret_hi::float8, thesis, risks, invalidation, sector_ctx, flags, continuity, as_of, run_id"
+    " from ideation.v_latest_ideas order by horizon, side, rank",
+    sources=("ideation.v_latest_ideas",),
+    doc="The latest long ideas and avoid list, both horizons. < 100 rows.",
+)
+
+AGENT_MODEL_EVIDENCE = NamedQuery(
+    "agent_model_evidence",
+    "select family, config_json->>'id' as trial, n_oos, ic_series from ideation.experiment_trial"
+    " where config_json->>'id' = any(%(trials)s)",
+    sources=("ideation.experiment_trial",),
+    doc="Out-of-sample rank correlations of the shipped trials, per anchor.",
+)
+
+AGENT_MODEL_STATUS = NamedQuery(
+    "agent_model_status",
+    "select status, count(*) from ideation.model group by status",
+    sources=("ideation.model",),
+    doc="How many trials exist and how many were promoted.",
+)
+
+AGENT_ROTATION = NamedQuery(
+    "agent_rotation",
+    "select group_code, rs_ratio::float8, rs_mom::float8, quadrant, n_members, as_of from ideation.sector_rotation"
+    " where group_type = 'industry_group' and as_of = (select max(as_of) from ideation.sector_rotation)"
+    " order by rs_ratio desc",
+    sources=("ideation.sector_rotation",),
+    doc="Latest relative-rotation table by industry group.",
+)
+
+AGENT_PORTFOLIOS = NamedQuery(
+    "agent_portfolios",
+    "select distinct on (p.profile, p.capital_inr) p.portfolio_id, p.as_of, p.profile, p.capital_inr::float8, p.metrics"
+    " from ideation.portfolio p join ideation.run r on r.run_id = p.run_id where r.status = 'ok'"
+    " order by p.profile, p.capital_inr, p.portfolio_id desc",
+    sources=("ideation.portfolio", "ideation.run"),
+    doc="Latest model portfolio per capital tier.",
+)
+
+AGENT_PORTFOLIO_WEIGHTS = NamedQuery(
+    "agent_portfolio_weights",
+    "select portfolio_id, symbol, w::float8, action from ideation.portfolio_weight"
+    " where portfolio_id = any(%(ids)s) and w > 0 order by portfolio_id, w desc",
+    sources=("ideation.portfolio_weight",),
+    doc="Weights of some portfolios.",
+)

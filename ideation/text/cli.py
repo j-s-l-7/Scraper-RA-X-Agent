@@ -11,7 +11,6 @@ from __future__ import annotations
 import logging
 import sys
 import time
-from datetime import date
 from pathlib import Path
 from typing import Annotated
 
@@ -204,7 +203,7 @@ def promises_cmd(
     with reader.snapshot() as s:
         docs = s.copy_pandas(Q.AGENT_DOCUMENTS, {"ids": [int(i) for i in chosen.index]})
     done = backfill(
-        docs, chosen, settings.documents_root, settings.data_dir / "agents", date.today(), workers,
+        docs, chosen, settings.documents_root, settings.data_dir / "agents", base.as_of, workers,
         lambda r: console.print(f"  {table.at[r[0], 'symbol']}: {r[2] or f'{r[1]:.1f} s'}"),
     )  # fmt: skip
     failed = sum(bool(r[2]) for r in done)

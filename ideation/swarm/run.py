@@ -8,6 +8,7 @@ import json
 import math
 import os
 import shutil
+import threading
 import time
 from collections import Counter
 from dataclasses import replace
@@ -40,6 +41,22 @@ KEEP_SNAPSHOTS = 7
 ORDER_DAYS = 10
 """an order that found no price for this long is given up"""
 ABROAD = Path(os.environ.get("IDEATION_GLOBAL_DIR", Path.home() / "Desktop/Dissertation/dissertation/data/curated/equity"))
+
+
+def readable(folder: Path, seconds: float = 30) -> bool:
+    """macOS holds a background job that opens the Desktop until its owner allows it; do not wait for ever."""
+    got: list[bool] = []
+
+    def look() -> None:
+        try:
+            got.append(any((folder / "prices").iterdir()))
+        except OSError:
+            got.append(False)
+
+    t = threading.Thread(target=look, daemon=True)
+    t.start()
+    t.join(seconds)
+    return bool(got and got[0])
 
 
 def fill(conn: Any, prices: Any, costs: dict[str, Any]) -> list[str]:
@@ -188,6 +205,9 @@ def daily_cmd(
         typer.echo("; ".join(f"{g.name}: {g.detail}" for g in bad), err=True)
         raise typer.Exit(2)
     before = {p.name for p in (settings.data_dir / "snapshots").glob("*")}
+    if not readable(ABROAD):
+        typer.echo(f"the prices of the foreign companies cannot be read ({ABROAD}). Nothing was decided. If macOS asks, allow Python to open the Desktop folder.", err=True)
+        raise typer.Exit(2)
     if not skip_data:
         for group in STEPS:
             for args in group:

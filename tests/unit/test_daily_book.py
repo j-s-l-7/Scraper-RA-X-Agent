@@ -206,3 +206,15 @@ def test_a_waiting_order_keeps_its_place_and_is_not_repeated():
     out = B.decide(names, mine, {1: 9})
     assert (out[0].action, out[0].target) == ("HOLD", 0.10)
     assert sum(o.action == "NEW" for o in out) == B.NAMES - 1
+
+
+def test_a_folder_that_never_answers_is_not_waited_for(tmp_path, monkeypatch):
+    import time as clock
+
+    from ideation.swarm import run
+
+    assert not run.readable(tmp_path)
+    (tmp_path / "prices" / "USA").mkdir(parents=True)
+    assert run.readable(tmp_path)
+    monkeypatch.setattr(run.Path, "iterdir", lambda self: clock.sleep(5))
+    assert not run.readable(tmp_path, 0.1)
